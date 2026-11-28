@@ -1,5 +1,5 @@
 # TAPE in the host simulator: python3 base/tools/build.py tape --host, then
-#   tape/build/host/tape_host tape/tests/basic.txt OUTDIR
+#   tape/build/host/mello_host tape/tests/basic.txt OUTDIR
 # keys by number: 0 = F3; 7 = C4, 11 = E4, 14 = G4, 16 = A4
 wait 600
 expect voices 0

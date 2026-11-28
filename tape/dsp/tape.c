@@ -12,12 +12,12 @@
 
 volatile tp_cfg_t tp_cfg = {TP_CASSETTE, TP_FLUTE, 0, 0, 0.3f, 0.5f, 0.5f, 0.4f, 0.3f, 0.35f, 0.4f, 0.4f,
                             0.5f, 0.4f, 8.0f, 1.0f, 0, 0.5f, 0.5f, 432.0f};
-volatile float tp_speed = 1.0f, tp_reel_turns, tp_drop, tp_peak;
+volatile float tp_speed = 1.0f, tp_reel_turns, tp_drop, tp_peak, tp_vu[2];
 volatile uint32_t tp_notes, tp_drops, tp_drags;
 volatile uint8_t tp_voices;
 
 const char *const TP_TYPE_NAME[TP_NTYPES] = {"CASSETTE", "MICROCASSETTE", "VHS", "REEL TO REEL"};
-const char *const TP_PATCH_NAME[TP_NPATCH] = {"M-FLUTE", "M-STRINGS", "M-CHOIR", "PAD", "BELL", "VIBES", "FLUTE"};
+const char *const TP_PATCH_NAME[TP_NPATCH] = {"M-FLUTE", "M-STRINGS", "M-CHOIR", "PAD", "BELL", "VIBES", "SYN-FLUTE"};
 
 /* ------------------------------------------------------------- helpers --- */
 static uint32_t rng = 0x9E3779B9u;
@@ -850,6 +850,7 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
     uint32_t i, k;
     float dt = (float)n / TP_SR, fb = 0.70f + 0.24f * c.space, wet = c.space * 0.55f,
           damp = onepole(lerp(5500.0f, 3200.0f, c.space)), pk = 0.0f;
+    float vs[2] = {0.0f, 0.0f};
     float a_lp, a_lpd, a_hp, a_az, a_hiss, sat_norm, ka[TP_NPATCH], kr[TP_NPATCH], a_str, a_pad, a_etone, wob_e;
     int nv = 0;
 
@@ -1066,6 +1067,8 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
             gain_now += (gain - gain_now) * 0.004f;
             l *= gain_now;
             r *= gain_now;
+            vs[0] += l * l;
+            vs[1] += r * r;
             if (fm_fabsf(l) > pk)
                 pk = fm_fabsf(l);
             if (fm_fabsf(r) > pk)
@@ -1077,4 +1080,8 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
     tp_reel_turns += dt * 0.6f * tp_speed * (tp_frozen ? tp_loop_speed : 1.0f);   /* the reels: the loop's speed */
     if (pk > tp_peak)
         tp_peak = pk;
+    for (k = 0; k < 2; k++) {          /* a VU's ballistics: ~300 ms to arrive */
+        float rms = fm_sqrtf(vs[k] / (float)n);
+        tp_vu[k] += (rms - tp_vu[k]) * (1.0f - fm_exp2f(-dt * 1.442695f / 0.12f));
+    }
 }

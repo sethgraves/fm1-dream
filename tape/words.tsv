@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# TAPE's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say.
+# MELLO's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say.
 # url: https://sethgraves.github.io/fm1-dream/words/
 TAPE	tape
 CASSETTE	cassette
@@ -42,4 +42,11 @@ VIBES	vibes
 REV	reverse
 SOUND ON SOUND	sound on sound
 OVERDUB	overdub
-FLUTE	flute
+SYN-FLUTE	synth flute
+MELLO	mello
+C-60	C sixty
+MC-30	M C thirty
+T-120	T one twenty
+VU	V U
+HOLD: NEW TAPE	hold for a new tape
+OCT	octave

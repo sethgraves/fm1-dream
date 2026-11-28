@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Seth Graves; built on fm1-base by Charles Vestal */
-/* TAPE: the app. You play the engine (dsp/tape.c) from the keys or MIDI; the knobs are the tape.
+/* MELLO: the app. You play the engine (dsp/tape.c) from the keys or MIDI; the knobs are the tape.
  *
  *   KEYS        play (F3 .. G5, moved by OCT- / OCT+); MIDI notes in from USB and the TRS jack too
- *   PRESET      the patch: M-FLUTE, M-STRINGS, M-CHOIR (Mellotron-style), PAD, BELL, VIBES, FLUTE (a model)
+ *   PRESET      the patch: M-FLUTE, M-STRINGS, M-CHOIR (Mellotron-style), PAD, BELL, VIBES, SYN-FLUTE (a model)
  *   ALGORITHM   the tape: CASSETTE, MICROCASSETTE, VHS, REEL TO REEL
  *   PLAY        HOLD: the chord held down when it's pressed stays (or, nothing held, the next one played), and
  *               the keys play on over it; again: it goes
@@ -12,7 +12,7 @@
  *   SELECT      the page: TAPE (AGE, WOW, FLUTTER, DRIVE), ECHO (ECHO, TIME, FEEDBACK, SPACE),
  *               LOOP (BASINSKI, LENGTH, DECAY, SPEED), SETUP (ATTACK, RELEASE, TAPE END, TUNE)
  *   OCT- OCT+   the keys an octave down or up (-2 .. +2)
- *   HOME (hold) the tape's wear back to new
+ *   HOME        shows the CPU (now / its peak); held 2 s, the tape's wear back to new
  *   SAVE        keeps the settings for the next power-on
  *   MASTER      volume
  *
@@ -414,9 +414,18 @@ static void input(void)
             } else {
                 app_say("SAVE", "FAILED");
             }
-        } else if (k == B_HOME) {
+        } else if (k == B_HOME) {        /* the CPU (now / its peak), and held: a new tape */
+            char c[24], m[8];
             ui.home_t = now | 1u;
-            app_say("HOLD HOME", "TO RESET WEAR");
+            c[0] = 0;
+            text_cat(c, "CPU ");
+            int_text((int32_t)plat_cpu_pct(), m);
+            text_cat(c, m);
+            text_cat(c, "/");
+            int_text((int32_t)ui.cpu_peak, m);
+            text_cat(c, m);
+            text_cat(c, "%");
+            app_say(c, "HOLD: NEW TAPE");
         }
     }
     if (ui.rec_t && !(btn & (1u << B_REC))) {
@@ -508,7 +517,7 @@ static void speak(void)
     char t[96], n[12];
     if (ann_on() && ann_where()) {
         t[0] = 0;
-        text_cat(t, "TAPE. ");
+        text_cat(t, "MELLO. ");
         text_cat(t, TP_PATCH_NAME[set.patch]);
         text_cat(t, ". ");
         text_cat(t, TP_TYPE_NAME[set.type]);
@@ -523,8 +532,23 @@ static void speak(void)
 }
 
 /* --------------------------------------------------------------- screen --- */
-static const uint16_t TPAL[5] = {RGB(58, 44, 34), RGB(116, 92, 70), RGB(196, 174, 150), RGB(226, 176, 112),
-                                 RGB(255, 200, 120)};
+/* MELLO's colours: a warm near-black, cream and a burnt orange, the tape's own brown; the platform's five steps
+ * (gfx.c) set to match */
+#define BG RGB(20, 16, 14)
+#define INK RGB(238, 226, 200)
+#define ORANGE RGB(226, 112, 50)
+#define OXIDE RGB(96, 62, 40)
+#define OXIDE_DK RGB(58, 38, 26)
+#define HUB RGB(232, 228, 218)
+static const uint16_t TPAL[5] = {RGB(58, 48, 42), RGB(122, 106, 90), RGB(176, 160, 138), ORANGE, INK};
+
+static uint16_t mix(uint16_t a, uint16_t b, float t)    /* between two colours, 0..1 */
+{
+    int r = ((a >> 11) & 31) + (int)((float)(((b >> 11) & 31) - ((a >> 11) & 31)) * t),
+        g = ((a >> 5) & 63) + (int)((float)(((b >> 5) & 63) - ((a >> 5) & 63)) * t),
+        bl = (a & 31) + (int)((float)((b & 31) - (a & 31)) * t);
+    return (uint16_t)((r << 11) | (g << 5) | bl);
+}
 
 static void circle(int32_t cx, int32_t cy, int32_t r, uint16_t c)
 {
@@ -557,28 +581,119 @@ static void disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
     }
 }
 
-/* a reel: its pack of tape, the hub, three spokes turned to a */
-static void reel(int32_t cx, int32_t cy, int32_t pack, float a)
+/* a cassette's hub: the pack of tape round it, a white toothed hub turned to a */
+static void hub(int32_t cx, int32_t cy, int32_t pack, int32_t hr, float a)
 {
     int32_t i;
-    disc(cx, cy, pack, C_LINE);
-    circle(cx, cy, pack, C_DIM);
-    disc(cx, cy, 12, C_BLACK);
-    circle(cx, cy, 12, C_GRAY);
-    for (i = 0; i < 3; i++) {
-        float t = a + (float)i * (1.0f / 3.0f);
-        int32_t x = (int32_t)(10.0f * fm_cosf(t * 6.2831853f)), y = (int32_t)(10.0f * fm_sinf(t * 6.2831853f));
-        cv_line(cx + x / 3, cy + y / 3, cx + x, cy + y, C_HI);
+    disc(cx, cy, pack, OXIDE);
+    circle(cx, cy, pack, OXIDE_DK);
+    disc(cx, cy, hr, HUB);
+    disc(cx, cy, hr - 3, BG);
+    for (i = 0; i < 6; i++) {        /* the teeth */
+        float t = a + (float)i * (1.0f / 6.0f);
+        cv_rect(cx + (int32_t)((float)(hr - 3) * fm_cosf(t * 6.2831853f)) - 1,
+                cy + (int32_t)((float)(hr - 3) * fm_sinf(t * 6.2831853f)) - 1, 2, 2, HUB);
     }
 }
 
-/* the tape gauge: the loop laid out flat, the head a white line. Recording: dim, all of it. Frozen: the oxide amber
- * where it holds and dark where it has come off */
+/* age, drawn: specks and scuffs over a box, as many as the tape is old; the same places every frame */
+static void wear_marks(int32_t x, int32_t y, int32_t w, int32_t h, float age, uint16_t c, uint32_t seed)
+{
+    uint32_t i, n = (uint32_t)(age * (float)(w * h) / 90.0f);
+    for (i = 0; i < n; i++) {
+        uint32_t q = (i + seed) * 2654435761u;
+        cv_pset(x + (int32_t)((q >> 8) % (uint32_t)w), y + (int32_t)((q >> 19) % (uint32_t)h), c);
+    }
+}
+
+/* the label: paper, yellowing with age, two stripes, the patch's name, and the tape's kind in small */
+static void label(int32_t x, int32_t y, int32_t w, int32_t h, float age, const char *kind)
+{
+    uint16_t paper = mix(INK, RGB(196, 166, 108), age);
+    cv_rect(x, y, w, h, paper);
+    cv_rect(x, y + h - 7, w, 2, ORANGE);
+    cv_rect(x, y + h - 4, w, 1, mix(ORANGE, paper, 0.5f));
+    {                                    /* the name centred, or to the left when it would run into the kind */
+        int32_t nw = text_w(&FONT_B, TP_PATCH_NAME[set.patch]), kw = text_w(&FONT_XS, kind), nx = x + (w - nw) / 2;
+        if (nx + nw > x + w - 8 - kw)
+            nx = x + 6;
+        cv_text(nx, y + 3, &FONT_B, TP_PATCH_NAME[set.patch], RGB(40, 30, 26));
+    }
+    cv_text(x + w - 4 - text_w(&FONT_XS, kind), y + 2, &FONT_XS, kind, RGB(120, 96, 70));
+    wear_marks(x, y, w, h, age, mix(paper, RGB(120, 96, 70), 0.6f), 7u);
+}
+
+/* the shell of the tape in use, its reels turning at the loop's (or the deck's) speed */
+static void shell(float age)
+{
+    float turns = tp_reel_turns, fill = 0.5f + 0.5f * fm_sin_turns(turns * 0.002f);
+    int t = set.type;
+    if (t == TP_REEL) {                  /* two open reels, a strip of masking tape between them */
+        int32_t r = 35, cy = 44, lx = 58, rx = 182, i, k;
+        for (k = 0; k < 2; k++) {
+            int32_t cx = k ? rx : lx, pk = 14 + (int32_t)(19.0f * (k ? 1.0f - fill : fill));
+            disc(cx, cy, r, RGB(150, 148, 142));
+            disc(cx, cy, pk, OXIDE);
+            for (i = 0; i < 3; i++) {    /* the flange's three cut-outs, the pack showing through */
+                float a = turns + (float)i * (1.0f / 3.0f) + 0.16f;
+                int32_t ox = (int32_t)(24.0f * fm_cosf(a * 6.2831853f)), oy = (int32_t)(24.0f * fm_sinf(a * 6.2831853f));
+                disc(cx + ox, cy + oy, 8, pk > 22 ? OXIDE : BG);
+            }
+            circle(cx, cy, r, RGB(196, 194, 188));
+            disc(cx, cy, 6, HUB);
+            disc(cx, cy, 2, BG);
+            wear_marks(cx - r, cy - r, 2 * r, 2 * r, age * 0.6f, RGB(110, 108, 102), (uint32_t)k * 31u);
+        }
+        cv_line(lx, cy + r - 2, 120, 84, OXIDE);
+        cv_line(120, 84, rx, cy + r - 2, OXIDE);
+        cv_rect(112, 80, 16, 6, RGB(150, 148, 142));            /* the heads */
+        {
+            uint16_t paper = mix(INK, RGB(196, 166, 108), age);
+            int32_t w = text_w(&FONT_XS, TP_PATCH_NAME[set.patch]) + 10;
+            cv_rect(120 - w / 2, 36, w, 14, paper);
+            cv_text(120 - w / 2 + 5, 38, &FONT_XS, TP_PATCH_NAME[set.patch], RGB(40, 30, 26));
+        }
+        return;
+    }
+    if (t == TP_VHS) {                   /* a big black shell, a window over the reels, a white sticker */
+        int32_t x = 10, y = 2, w = 220, h = 86;
+        cv_rect(x, y, w, h, RGB(26, 26, 28));
+        cv_rect(x + 2, y + 2, w - 4, h - 4, RGB(34, 34, 37));
+        cv_rect(x + 48, y + 8, 124, 30, RGB(14, 14, 16));
+        hub(x + 76, y + 23, 6 + (int32_t)(8.0f * fill), 6, turns);
+        hub(x + 144, y + 23, 6 + (int32_t)(8.0f * (1.0f - fill)), 6, turns);
+        wear_marks(x + 48, y + 8, 124, 30, age, RGB(60, 60, 64), 3u);   /* the window clouds */
+        label(x + 14, y + 46, w - 28, 32, age, "T-120");
+        wear_marks(x, y, w, h, age * 0.5f, RGB(70, 70, 74), 11u);
+        return;
+    }
+    {                                    /* cassette, microcassette: a shell, the label above, the window below */
+        int small = t == TP_MICRO;
+        int32_t w = small ? 158 : 210, h = small ? 78 : 86, x = 120 - w / 2, y = small ? 6 : 2,
+                wx = x + w / 2 - (small ? 44 : 62), ww = small ? 88 : 124, wy = y + 42, wh = small ? 26 : 32,
+                sep = small ? 52 : 74, hr = small ? 6 : 8;
+        uint16_t body = small ? RGB(132, 132, 128) : RGB(62, 56, 50);
+        cv_rect(x, y, w, h, mix(body, BG, 0.35f));
+        cv_rect(x + 2, y + 2, w - 4, h - 4, body);
+        label(x + 10, y + 6, w - 20, 32, age, small ? "MC-30" : "C-60");
+        cv_rect(wx, wy, ww, wh, RGB(24, 20, 18));
+        hub(120 - sep / 2, wy + wh / 2, hr + 2 + (int32_t)((float)(wh / 2 - hr - 3) * fill), hr, turns);
+        hub(120 + sep / 2, wy + wh / 2, hr + 2 + (int32_t)((float)(wh / 2 - hr - 3) * (1.0f - fill)), hr, turns);
+        cv_rect(wx, wy, ww, 1, mix(body, BG, 0.5f));
+        wear_marks(wx, wy, ww, wh, age, RGB(70, 64, 58), 5u);
+        cv_rect(x + w / 2 - 40, y + h - 7, 80, 5, mix(body, BG, 0.25f));   /* the head opening */
+        wear_marks(x, y, w, h, age * 0.5f, mix(body, INK, 0.25f), 13u);
+        if (tp_drop > 0.2f)
+            cv_rect(118, y + h - 7, 4, 5, ORANGE);                    /* a dropout, as it passes */
+    }
+}
+
+/* the loop laid flat under the deck: recording, a dim strip; frozen, the oxide brown where it holds and dark where
+ * it has come off; the head a cream line */
 static void gauge(int32_t gx, int32_t gy, int32_t gw, int32_t gh)
 {
     uint32_t len = tp_loop_len, ncell = (len + TP_CELL - 1u) / TP_CELL, pos = tp_loop_pos;
-    int32_t i, head = gx + (int32_t)(pos * (uint32_t)gw / (len ? len : 1u))   /* < 2^26: 32 bits do */;
-    cv_rect(gx - 1, gy - 1, gw + 2, gh + 2, C_LINE);
+    int32_t i, head = gx + (int32_t)(pos * (uint32_t)gw / (len ? len : 1u));   /* < 2^26: 32 bits do */
     for (i = 0; i < gw; i++) {
         uint32_t a = (uint32_t)i * ncell / (uint32_t)gw, b = (uint32_t)(i + 1) * ncell / (uint32_t)gw, d = 0;
         uint16_t c;
@@ -590,95 +705,109 @@ static void gauge(int32_t gx, int32_t gy, int32_t gw, int32_t gh)
         if (!tp_frozen)
             c = C_LINE;
         else
-            c = d > 150u ? C_BLACK : d > 60u ? C_LINE : d > 8u ? C_DIM : C_AMB;
+            c = d > 150u ? BG : d > 60u ? OXIDE_DK : d > 8u ? OXIDE : ORANGE;
         cv_rect(gx + i, gy, 1, gh, c);
     }
-    cv_rect(head, gy - 3, 1, gh + 6, C_WHITE);
+    cv_rect(head, gy - 2, 2, gh + 4, INK);
 }
 
+/* a VU meter: a cream face, its scale (-20 .. +3, red past 0), the needle; 0 VU is -12 dBFS (RMS) */
+static float vu_pos(float db)            /* the scale is in volts: -20 near the left, +3 at the right */
+{
+    float lo = fm_exp2f(-20.0f * 0.1660964f), hi = fm_exp2f(3.0f * 0.1660964f);
+    return (fm_exp2f(db * 0.1660964f) - lo) / (hi - lo);
+}
+
+static void vu(int32_t x, int32_t y, int32_t w, int32_t h, float rms, const char *ch)
+{
+    static const int8_t MARKS[] = {-20, -10, -7, -5, -3, -1, 0, 1, 2, 3};
+    int32_t px = x + w / 2, py = y + h + 22, r = h + 14, i;
+    float db = rms > 1e-6f ? 6.0206f * fm_log2f(rms) + 12.0f : -40.0f, p;
+    cv_rect(x, y, w, h, RGB(70, 58, 48));
+    cv_rect(x + 2, y + 2, w - 4, h - 4, RGB(234, 222, 192));
+    for (i = 0; i < (int32_t)sizeof MARKS; i++) {
+        float a = (vu_pos((float)MARKS[i]) - 0.5f) * 1.6f, sx = fm_sinf(a), cy = fm_cosf(a);
+        uint16_t c = MARKS[i] > 0 ? RGB(200, 60, 40) : RGB(60, 48, 40);
+        cv_line(px + (int32_t)(sx * (float)(r - 4)), py - (int32_t)(cy * (float)(r - 4)), px + (int32_t)(sx * (float)r),
+                py - (int32_t)(cy * (float)r), c);
+    }
+    for (p = vu_pos(0.0f); p <= 1.0f; p += 0.01f) {   /* the red arc past 0 */
+        float a = (p - 0.5f) * 1.6f;
+        cv_rect(px + (int32_t)(fm_sinf(a) * (float)(r + 1)), py - (int32_t)(fm_cosf(a) * (float)(r + 1)), 2, 2,
+                RGB(200, 60, 40));
+    }
+    cv_text(x + w / 2 - text_w(&FONT_XS, "VU") / 2, y + h - 18, &FONT_XS, "VU", RGB(90, 74, 60));
+    cv_text(x + 6, y + h - 18, &FONT_XS, ch, RGB(90, 74, 60));
+    p = vu_pos(fm_clampf(db, -22.0f, 4.0f));
+    {
+        float a = (fm_clampf(p, -0.05f, 1.05f) - 0.5f) * 1.6f;
+        int32_t ex = px + (int32_t)(fm_sinf(a) * (float)(r + 2)), ey = py - (int32_t)(fm_cosf(a) * (float)(r + 2));
+        int32_t sx = px + (int32_t)(fm_sinf(a) * (float)(r - h + 4)), sy = py - (int32_t)(fm_cosf(a) * (float)(r - h + 4));
+        cv_line(sx, sy, ex, ey, RGB(28, 22, 20));
+        cv_line(sx + 1, sy, ex + 1, ey, RGB(28, 22, 20));
+    }
+    if (db > 1.0f)                       /* the peak light */
+        disc(x + w - 9, y + 8, 3, RGB(230, 70, 40));
+}
 
 static void draw(void)
 {
     char t[40], n[12];
     int32_t i, x;
     uint32_t now = plat_ms();
-    float turns = tp_reel_turns, drop = tp_drop;
-    int big = set.type == TP_REEL, small = set.type == TP_MICRO;
+    float age = tp_cfg.age;
 
-    cv_begin(240, 30, C_BLACK);
+    cv_begin(240, 26, BG);
     if (now < ui.msg_until) {
-        x = cv_text(8, 6, &FONT_B, ui.msg[0], C_WHITE);
-        cv_text(x + 8, 6, &FONT_B, ui.msg[1], C_HI);
+        x = cv_text(8, 4, &FONT_B, ui.msg[0], INK);
+        cv_text(x + 8, 4, &FONT_B, ui.msg[1], ORANGE);
     } else {
-        x = cv_text(8, 6, &FONT_B, "TAPE", C_WHITE);
-        t[0] = 0;
-        text_cat(t, "CPU ");
-        int_text((int32_t)plat_cpu_pct(), n);
-        text_cat(t, n);
-        text_cat(t, "% / ");
-        int_text((int32_t)ui.cpu_peak, n);
-        text_cat(t, n);
-        text_cat(t, "%");
-        cv_text(x + 10, 9, &FONT_XS, t, C_DIM);
-        cv_text(232 - text_w(&FONT_XS, TP_TYPE_NAME[set.type]), 9, &FONT_XS, TP_TYPE_NAME[set.type], C_AMB);
+        cv_text(8, 4, &FONT_B, "MELLO", INK);
+        t[0] = 0;                        /* the state on the right: frozen, overdubbing, held, the octave; else the tape */
+        if (set.oct) {
+            text_cat(t, "OCT ");
+            if (set.oct > 0)
+                text_cat(t, "+");
+            int_text(set.oct, n);
+            text_cat(t, n);
+            text_cat(t, "  ");
+        }
+        if (ui.hold)
+            text_cat(t, ui.hold == 1 ? "HOLD...  " : "HOLD  ");
+        if (tp_frozen) {
+            text_cat(t, tp_cfg.overdub ? "OVERDUB " : "FROZEN ");
+            int_text((int32_t)tp_passes, n);
+            text_cat(t, n);
+        } else if (!t[0]) {
+            text_cat(t, TP_TYPE_NAME[set.type]);
+        }
+        cv_text(232 - text_w(&FONT_XS, t), 8, &FONT_XS, t, tp_frozen ? ORANGE : C_GRAY);
     }
     cv_blit(0, 0);
 
-    cv_begin(240, 156, C_BLACK);
-    {
-        int32_t cy = 52, sep = big ? 112 : small ? 64 : 84, pack = big ? 46 : small ? 22 : 30,
-                lx = 120 - sep / 2, rx = 120 + sep / 2;
-        float fill = 0.5f + 0.5f * fm_sin_turns(turns * 0.002f);
-        int32_t pl = 13 + (int32_t)((float)(pack - 13) * fill), pr = 13 + (int32_t)((float)(pack - 13) * (1.0f - fill));
-        if (!big) {
-            int32_t w = sep + 2 * pack + 24, h = 2 * pack + 36;
-            cv_rect(120 - w / 2, cy - pack - 18, w, h, C_LINE);
-            cv_rect(120 - w / 2 + 2, cy - pack - 16, w - 4, h - 4, C_BLACK);
-            cv_rect(120 - w / 2 + 10, cy - pack - 12, w - 20, 10, C_AMB);
-        }
-        reel(lx, cy, pl, turns);
-        reel(rx, cy, pr, turns);
-        cv_line(lx, cy + pl, rx, cy + pr, drop > 0.2f ? C_DIM : C_GRAY);
-        if (drop > 0.2f)
-            cv_rect(118, cy + (pl + pr) / 2 - 3, 4, 6, C_WHITE);
-    }
-    gauge(10, 110, 220, 12);
-    x = cv_text(10, 130, &FONT_B, TP_PATCH_NAME[set.patch], C_HI);
-    t[0] = 0;
-    if (set.oct) {
-        text_cat(t, "OCT ");
-        int_text(set.oct, n);
-        text_cat(t, n);
-        text_cat(t, "  ");
-    }
-    if (ui.hold)
-        text_cat(t, ui.hold == 1 ? "HOLD...  " : "HOLD  ");
-    if (tp_frozen) {
-        text_cat(t, tp_cfg.overdub ? "OVERDUB " : "FROZEN ");
-        int_text((int32_t)tp_passes, n);
-        text_cat(t, n);
-    } else {
-        text_cat(t, "WEAR ");
-        int_text(wear_pct(), n);
-        text_cat(t, n);
-    }
-    cv_text(230 - text_w(&FONT_XS, t), 133, &FONT_XS, t, tp_frozen ? C_AMB : C_GRAY);
-    (void)x;
-    cv_blit(0, 30);
+    cv_begin(240, 104, BG);
+    shell(age);
+    gauge(12, 94, 216, 6);
+    cv_blit(0, 26);
 
-    cv_begin(240, 52, C_BLACK);
+    cv_begin(240, 58, BG);
+    vu(6, 4, 112, 50, tp_vu[0], "L");
+    vu(122, 4, 112, 50, tp_vu[1], "R");
+    cv_blit(0, 130);
+
+    cv_begin(240, 52, BG);
     cv_rect(0, 0, 240, 1, C_LINE);
     for (i = 0; i < 4; i++) {
         int k = PAGE_K[ui.page][i];
-        x = 4 + i * 57;
+        x = 6 + i * 56;
         if (k < 0)
             continue;
         value_text(k, t, 0);
-        cv_text(x, 8, &FONT_XS, KNOB_NAME[k], C_GRAY);
-        cv_text(x, 24, &FONT_B, t, C_HI);
+        cv_text(x, 7, &FONT_XS, KNOB_NAME[k], C_GRAY);
+        cv_text(x, 23, &FONT_B, t, INK);
     }
     for (i = 0; i < NPAGES; i++)
-        cv_rect(228, 4 + 11 * i, 5, 5, ui.page == i ? C_GRAY : C_LINE);
+        cv_rect(229, 6 + 10 * i, 5, 5, ui.page == i ? ORANGE : C_LINE);
     cv_blit(0, 188);
 }
 
@@ -687,7 +816,7 @@ void app_ui_init(void)
     int k;
     for (k = 0; k < 5; k++)
         pal[k] = TPAL[k];
-    lcd_fill(0, 0, 240, 240, C_BLACK);
+    lcd_fill(0, 0, 240, 240, BG);
     ui.redraw = 1;
 }
 

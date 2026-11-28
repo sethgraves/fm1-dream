@@ -1,6 +1,6 @@
-# TAPE (working name)
+# MELLO
 
-A Mellotron meets an ambient synth, for the M-VAVE FM-1, with the tape built in. You play it from the keys or
+An ambient tape loop machine for the M-VAVE FM-1: a Mellotron meets an ambient synth, with the tape built in. You play it from the keys or
 over MIDI; the tape is part of the instrument, with no clean signal and no bypass.
 
 **The voices.** Three Mellotron-style patches, synthesised in that spirit: M-FLUTE (breathy, a chiff, a late
@@ -8,7 +8,7 @@ vibrato), M-STRINGS (a bowed section of three saws), M-CHOIR (an "aah" through a
 its own strip of tape: it comes up to speed a little flat, wobbles on its own, and with TAPE END on runs out after
 eight seconds, as a Mellotron's does. Two synths on the same tape, PAD (warm detuned saws) and BELL (soft FM), and
 VIBES: a vibraphone's bar (its first, fourth and tenth partials, the mallet in the upper two), its motor turning.
-And FLUTE, a physical model after Perry Cook's: a jet of breath across an edge driving a bore, the breath's noise
+And SYN-FLUTE, a physical model after Perry Cook's: a jet of breath across an edge driving a bore, the breath's noise
 inside the model, a vibrato in the breath, in tune to a few cents from C3 to A6 (notes beyond fold in by octaves).
 Eight notes at once.
 
@@ -30,7 +30,7 @@ flat: amber where the oxide holds, dark where it has gone.
 | Control | What it does |
 | --- | --- |
 | Keys | Play (F3 to G5); MIDI notes in from USB and the TRS jack too |
-| PRESET | The patch: M-FLUTE, M-STRINGS, M-CHOIR, PAD, BELL, VIBES, FLUTE |
+| PRESET | The patch: M-FLUTE, M-STRINGS, M-CHOIR, PAD, BELL, VIBES, SYN-FLUTE |
 | ALGORITHM | The tape: CASSETTE, MICROCASSETTE, VHS, REEL TO REEL |
 | PLAY | HOLD: the chord held down when you press it stays (or, with nothing held, the next chord you play), and the keys play on over it; again: it goes |
 | REC | FREEZE. Frozen: tap to let it go; hold to play onto the loop (sound on sound) |
@@ -40,7 +40,7 @@ flat: amber where the oxide holds, dark where it has gone.
 | Page ECHO | ECHO (level), TIME (50 to 1100 ms), FEEDBACK, SPACE (the room) |
 | Page LOOP | BASINSKI, LENGTH (2 to 12 s), DECAY, SPEED (REV 1X .. REV 1/4, 1/4 .. 1X .. 2X, a semitone a step) |
 | Page SETUP | ATTACK, RELEASE (the patch's own at 50), TAPE END (OFF or 8 S), TUNE (A = 415 to 446 Hz, 432 by default) |
-| HOME (hold 2 s) | The tape's wear back to new |
+| HOME | Shows the CPU (now / its peak); held 2 s, the tape's wear back to new |
 | SAVE | Keeps the settings for the next power-on |
 
 **Wear.** The tape wears as it plays, and remembers: each hour of sound ages it a little more on top of AGE, up to
@@ -56,15 +56,20 @@ flat: amber where the oxide holds, dark where it has gone.
 At most about two thirds of the FM-1's audio time (eight choir notes with everything up), measured against the
 device's own readings of an earlier build.
 
+**The screen.** The tape in use, as itself: a cassette, a microcassette, a VHS tape or two open reels, turning at
+the tape's speed (the frozen loop's, while it's frozen), the patch's name on its label. The label yellows and the
+shell scuffs as the tape ages (AGE and its wear). Under it the loop laid flat; below, two VU meters (0 VU is
+-12 dBFS RMS), the light on past +1.
+
 ## Build
 
 ```
 python3 base/tools/build.py tape --host                     # the simulator
-tape/build/host/tape_host tape/tests/basic.txt OUTDIR        # WAVs and screenshots in OUTDIR
-python3 base/tools/build.py tape                             # tape/build/tape.fwsc
+tape/build/host/mello_host tape/tests/basic.txt OUTDIR        # WAVs and screenshots in OUTDIR
+python3 base/tools/build.py tape                             # tape/build/mello.fwsc
 ```
 
-Or on GitHub: Actions, "TAPE firmware", Run workflow (or push to a `tape/*` branch).
+Or on GitHub: Actions, "MELLO firmware", Run workflow (or push to a `tape/*` branch).
 
 Built on [fm1-base](https://github.com/charlesvestal/fm1-base) by Charles Vestal and
 [felucca-bsp](https://github.com/hugelton/felucca-bsp), from Felucca by Leo Kuroshita (Hügelton Instruments).

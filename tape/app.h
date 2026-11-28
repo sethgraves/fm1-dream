@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Seth Graves; built on fm1-base by Charles Vestal */
-/* TAPE (working name): a generative ambient machine on tape. This header is the app's half of the contract with the platform
+/* MELLO: an ambient tape loop machine, a Mellotron meets an ambient synth. This header is the app's half of the contract with the platform
  * (device/unity.c, host/plat_host.c). */
 #pragma once
 #include <stdint.h>
 #include "plat.h"
 
-#define APP_NAME "TAPE"
-#define APP_SPLASH_RGB RGB(214, 160, 90)
+#define APP_NAME "MELLO"
+#define APP_SPLASH_RGB RGB(226, 112, 50)
 #define APP_CANVAS_PX (240u * 156u)      /* the middle of the screen in one canvas: 240 x 156 */
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
 

@@ -79,6 +79,8 @@ extern volatile float tp_speed;        /* the tape's speed now, 1 = nominal (wow
 extern volatile float tp_reel_turns;   /* how far the reels have turned */
 extern volatile float tp_drop;         /* 0..1: a dropout now */
 extern volatile float tp_peak;         /* the output's peak since last read, 0..1 */
+extern volatile float tp_vu[2];        /* the output's level, left and right, as a VU meter's needle reads it (RMS,
+                                        * ~300 ms) */
 extern volatile uint8_t tp_voices;     /* voices sounding */
 extern volatile uint32_t tp_notes;     /* notes started */
 extern volatile uint32_t tp_drops;     /* dropouts */

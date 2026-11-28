@@ -1,15 +1,15 @@
-# TAPE's build settings (fm1-base tools/build.py)
-name = "TAPE"                  # APP_NAME is in app.h; this names the build's files
+# MELLO's build settings (fm1-base tools/build.py)
+name = "MELLO"                 # APP_NAME is in app.h; this names the build's files
 id_prefix = "FM-1_48"          # package identity: dev FM-1_4800, releases FM-1_48XXYYZZ
-usb_manufacturer = "TAPE"
-usb_product = "TAPE FM-1"
+usb_manufacturer = "MELLO"
+usb_product = "MELLO FM-1"
 ble = false                    # no radio
 ram_layout = "packed"          # one SRAM budget: the build reports exactly what the loop leaves free
 include = ["dsp"]
 o2 = ["dsp/tape.c"]           # the engine, at -O2
 words = "words.tsv"
 # the site
-tagline = "A Mellotron meets an ambient synth, with the tape built in."
+tagline = "An ambient tape loop machine: a Mellotron meets an ambient synth, with the tape built in."
 repo = "https://github.com/sethgraves/fm1-dream"
 licence = "MPL-2.0"
 credits = "Built on fm1-base by Charles Vestal and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
