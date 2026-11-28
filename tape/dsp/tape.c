@@ -17,7 +17,7 @@ volatile uint32_t tp_notes, tp_drops, tp_drags;
 volatile uint8_t tp_voices;
 
 const char *const TP_TYPE_NAME[TP_NTYPES] = {"CASSETTE", "MICROCASSETTE", "VHS", "REEL TO REEL"};
-const char *const TP_PATCH_NAME[TP_NPATCH] = {"M-FLUTE", "M-STRINGS", "M-CHOIR", "PAD", "BELL", "VIBES"};
+const char *const TP_PATCH_NAME[TP_NPATCH] = {"M-FLUTE", "M-STRINGS", "M-CHOIR", "PAD", "BELL", "VIBES", "FLUTE"};
 
 /* ------------------------------------------------------------- helpers --- */
 static uint32_t rng = 0x9E3779B9u;
@@ -125,7 +125,28 @@ static const patch_t PATCHES[TP_NPATCH] = {
     {0.002f, 1.5f, 0.63f, 0.0f, 1.5f, 0.0f, 0.0f, 0.0f, 0.0f},
     /* VIBES: a vibraphone's bar (its 1st, 4th and 10th partials), the motor's tremolo on it; the pedal down */
     {0.002f, 1.8f, 0.50f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* FLUTE: a physical model, after Perry Cook's (STK): breath through a jet driving a bore. Its breath is in the
+     * model, shaped by the bore; the vibrato is in the breath */
+    {0.06f, 0.10f, 0.32f, 0.0f, 1.5f, 0.0f, 0.0f, 0.0f, 0.0f},
 };
+/* the flute model's delay lines, a voice each */
+#define PF_BN 1024u
+#define PF_JN 256u
+#ifndef PF_PRESS
+#define PF_PRESS 0.84f                 /* the breath's pressure, at velocity 0 (+0.16 at 127) */
+#endif
+#ifndef PF_VEL
+#define PF_VEL 0.16f                   /* and velocity's share */
+#endif
+#ifndef PF_CORR
+#define PF_CORR 0.73f                  /* cents a semitone below 86: the model's sharpness in its low notes, undone */
+#endif
+#ifndef PF_VIB
+#define PF_VIB 0.035f                  /* the breath's vibrato */
+#endif
+#ifndef PF_H2
+#define PF_H2 5.0f                     /* the second harmonic, from the output's square: brighter as the breath grows */
+#endif
 #define MOTOR_HZ 5.2f                  /* the vibraphone's motor: its discs turning in the tubes */
 #define MOTOR_DEPTH 0.45f
 
@@ -159,10 +180,15 @@ typedef struct {
     float n1, n2, chiff, bpf;          /* flute's breath: a band of noise round its second harmonic */
     float mph, minc, idx, ring;        /* bell; vibes: ring, idx, mph the 1st, 4th, 10th partials' levels */
     float wph, whz, wdepth;            /* its own tape's wobble */
+    float blen, jlen, flp, dcx, dcy, pout;   /* FLUTE: the bore's and the jet's delays, its end's filter, its output */
+    float ox, oy, qx, qy;              /* FLUTE: the output's DC blockers (the breath's pressure leaks through; the
+                                        * second harmonic's square makes its own) */
+    uint16_t bw, jw;
     float pan;
     uint32_t start;                    /* for stealing: the oldest goes */
 } voice_t;
 static voice_t vx[NVOICE];
+static float pf_bore[NVOICE][PF_BN] TP_POOL, pf_jet[NVOICE][PF_JN] TP_POOL;
 static uint32_t vstart;
 static float f_c1, f_c2, f_c3;         /* the formants' coefficients */
 
@@ -191,7 +217,7 @@ static void voice_on(int note, float vel, int patch, int held)
         }
     {
         voice_t *v = &vx[pick];
-        int fresh = !v->on;
+        int fresh = !v->on, was = v->patch;
         v->on = 1;
         v->gate = 1;
         v->note = (uint8_t)note;
@@ -212,6 +238,15 @@ static void voice_on(int note, float vel, int patch, int held)
         v->mph = 0.0f;
         v->idx = 1.2f + 1.6f * vel;
         v->ring = 1.0f;
+        if (patch == TP_PFLUTE && (fresh || was != TP_PFLUTE)) {   /* an empty bore and jet (unless it's a flute
+                                                                    * already sounding: then it slurs) */
+            uint32_t q;
+            for (q = 0; q < PF_BN; q++)
+                pf_bore[pick][q] = 0.0f;
+            for (q = 0; q < PF_JN; q++)
+                pf_jet[pick][q] = 0.0f;
+            v->flp = v->dcx = v->dcy = v->pout = v->ox = v->oy = v->qx = v->qy = 0.0f;
+        }
         if (patch == TP_VIBES) {       /* the mallet: the upper partials by how hard */
             v->idx = 0.30f + 0.25f * vel;
             v->mph = 0.10f + 0.10f * vel;
@@ -278,6 +313,24 @@ static void voice_block(voice_t *v, float dt, float wowk, int tape_end, float ag
             v->inc[0] = f;
             v->minc = 2.0f * f;
             break;
+        case TP_PFLUTE: {              /* the bore for the note (overblown: a third longer), in the model's range */
+            float mm = m, ff, bl;
+            while (mm < 48.0f)
+                mm += 12.0f;
+            while (mm > 93.0f)
+                mm -= 12.0f;
+            ff = mtof(mm);
+            /* the model runs sharp in its low notes: the bore a little longer there (measured) */
+            bl = (TP_SR / (ff * 0.66666f) - 2.0f) * fm_exp2f(PF_CORR * (86.0f - mm) * (1.0f / 1200.0f));
+            v->blen = fm_minf(bl, (float)PF_BN - 4.0f);
+            v->jlen = v->blen * 0.32f;
+            v->mph += 5.3f * dt;       /* the breath's vibrato, from 0.3 s in */
+            if (v->mph >= 1.0f)
+                v->mph -= 1.0f;
+            v->idx = (PF_PRESS + PF_VEL * v->vel)
+                     * (1.0f + (v->t > 0.3f ? PF_VIB * fm_minf((v->t - 0.3f) * 2.0f, 1.0f) * sin01(v->mph) : 0.0f));
+            break;
+        }
         case TP_VIBES:                 /* a bar tuned 1 : 4 : 10 */
             v->inc[0] = f;
             v->inc[1] = fm_minf(4.0f * f, 0.45f);
@@ -294,6 +347,18 @@ static void voice_block(voice_t *v, float dt, float wowk, int tape_end, float ag
 }
 
 static float motor_ph, motor_gain = 1.0f;
+static inline float pf_read(const float *b, uint32_t mask, uint32_t w, float d)   /* d samples back, between */
+{
+    float p = (float)w - d, f, a;
+    int32_t i;
+    if (p < 0.0f)
+        p += (float)(mask + 1u);
+    i = (int32_t)p;
+    f = p - (float)i;
+    a = b[(uint32_t)i & mask];
+    return a + (b[(uint32_t)(i + 1) & mask] - a) * f;
+}
+
 /* one sample of a voice */
 static inline float voice_tick(voice_t *v, float ka, float kr, float a_lp)
 {
@@ -358,6 +423,40 @@ static inline float voice_tick(voice_t *v, float ka, float kr, float a_lp)
         v->lp2 += (v->lp1 - v->lp2) * a_lp;
         s = v->lp2 * 0.5f;
         break;
+    case TP_PFLUTE: {
+        /* Cook's flute: the bore's far end (a low-pass, inverted, and the DC taken out) reflects back to the jet;
+         * the breath, less what comes back, travels the jet to the edge, where the jet's curve (x^3 - x) drives the
+         * bore again */
+        float *bore = pf_bore[v - vx], *jet = pf_jet[v - vx], temp, dc, breath, pd, j;
+        v->flp = 0.3f * v->pout + 0.7f * v->flp;
+        temp = -v->flp;
+        dc = temp - v->dcx + 0.995f * v->dcy;
+        v->dcx = temp;
+        v->dcy = dc;
+        breath = v->env * v->idx;      /* the pressure and its vibrato, worked out once a block (voice_block) */
+        breath += breath * 0.035f * rnds();            /* the breath's noise, in the model */
+        pd = breath - 0.5f * dc;
+        jet[v->jw] = pd;
+        j = pf_read(jet, PF_JN - 1u, v->jw, v->jlen);
+        v->jw = (uint16_t)((v->jw + 1u) & (PF_JN - 1u));
+        j = fm_clampf(j * (j * j - 1.0f), -1.0f, 1.0f);
+        pd = j + 0.5f * dc;
+        bore[v->bw] = pd;
+        v->pout = pf_read(bore, PF_BN - 1u, v->bw, v->blen);
+        v->bw = (uint16_t)((v->bw + 1u) & (PF_BN - 1u));
+        if (v->env < 0.0002f && !v->gate)
+            v->on = 0;
+        {                              /* the breath's envelope is already in it; its pressure's DC out */
+            float y = 0.3f * v->pout, a = y - v->ox + 0.999f * v->oy;
+            v->ox = y;
+            v->oy = a;
+            y = a + PF_H2 * a * a;
+            a = y - v->qx + 0.999f * v->qy;
+            v->qx = y;
+            v->qy = a;
+            return a;
+        }
+    }
     case TP_VIBES:
         for (o = 0; o < 3; o++) {
             v->ph[o] += v->inc[o];

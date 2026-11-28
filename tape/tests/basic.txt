@@ -79,8 +79,20 @@ key 11 up
 key 14 up
 wait 2500
 wavstop
+turn PRESET 1
+expect patch 6
+wav pflute.wav
+key 7 down
+key 11 down
+key 14 down
+wait 3500
+key 7 up
+key 11 up
+key 14 up
+wait 1500
+wavstop
 # HOLD, nothing held: the next chord played stays, and the keys play on over it
-turn PRESET -4
+turn PRESET -5
 expect patch 1
 tap PLAY
 expect hold 1
