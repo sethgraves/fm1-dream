@@ -9,8 +9,10 @@
  *               the keys play on over it; again: it goes
  *   REC         FREEZE: the loop holds what was just played and plays it, wearing. Frozen: a tap lets it go;
  *               held, what is played goes onto the loop while it's held (sound on sound)
- *   SELECT      the page: TAPE (AGE, WOW, FLUTTER, DRIVE), ECHO (ECHO, TIME, FEEDBACK, SPACE),
- *               LOOP (BASINSKI, LENGTH, DECAY, SPEED), SETUP (ATTACK, RELEASE, TAPE END, TUNE)
+ *   SELECT      FILTER: the middle open; down a low-pass closing, up a high-pass rising
+ *   the pages, each on its button (lit): LFO TAPE (AGE, WOW, FLUTTER, DRIVE), FX ECHO (ECHO, TIME, FEEDBACK,
+ *               SPACE), SEQ LOOP (BASINSKI, LENGTH, DECAY, SPEED), ENV SETUP (ATTACK, RELEASE, TAPE END, TUNE),
+ *               GLO AMBIENCE (NATURE, TYPE: STREAM RAIN BIRDS ALL, MOTOR: the vibes' motor, OFF or its speed)
  *   OCT- OCT+   the keys an octave down or up (-2 .. +2)
  *   HOME        shows the CPU (now / its peak); held 2 s, the tape's wear back to new
  *   SAVE        keeps the settings for the next power-on
@@ -25,27 +27,35 @@
 
 #define SET_MAGIC 0x54505634u            /* "TPV4": the played instrument */
 enum { K_AGE, K_WOW, K_FLUTTER, K_DRIVE, K_ECHO, K_TIME, K_FB, K_SPACE, K_BASINSKI, K_LENGTH, K_DECAY, K_ATTACK,
-       K_RELEASE, K_TAPEEND, K_TUNE, K_SPEED, NK };
+       K_RELEASE, K_TAPEEND, K_TUNE, K_SPEED, K_NATURE, K_NTYPE, K_MOTOR, K_FILTER, NK };
 /* SPEED, a step a semitone: 0 backwards as played .. 24 backwards two octaves down, then 25 forwards two octaves
  * down .. 49 as played .. 61 an octave up */
 #define SPEED_1X 49
-#define NPAGES 4
+#define NPAGES 5
 static const int8_t PAGE_K[NPAGES][4] = {{K_AGE, K_WOW, K_FLUTTER, K_DRIVE},
                                          {K_ECHO, K_TIME, K_FB, K_SPACE},
                                          {K_BASINSKI, K_LENGTH, K_DECAY, K_SPEED},
-                                         {K_ATTACK, K_RELEASE, K_TAPEEND, K_TUNE}};
-static const char *const PAGE_NAME[NPAGES] = {"TAPE", "ECHO", "LOOP", "SETUP"};
-static const int8_t K_DEF[NK] = {30, 50, 50, 40, 30, 40, 40, 40, 60, 8, 40, 50, 50, 0, 32, SPEED_1X};
+                                         {K_ATTACK, K_RELEASE, K_TAPEEND, K_TUNE},
+                                         {K_NATURE, K_NTYPE, K_MOTOR, -1}};
+static const char *const PAGE_NAME[NPAGES] = {"TAPE", "ECHO", "LOOP", "SETUP", "AMBIENCE"};
+/* each page's button: LFO the tape's wobbles, FX the echo, SEQ the loop, ENV the envelope, GLO the ambience */
+static const uint8_t PAGE_BTN[NPAGES] = {B_LFO, B_FX, B_SEQ, B_ENV, B_GLO};
+static const char *const NTYPE_NAME[TP_NNATURE] = {"STREAM", "RAIN", "BIRDS", "ALL"};
+static const int8_t K_DEF[NK] = {30, 50, 50, 40, 30, 40, 40, 40, 60, 8, 40, 50, 50, 0, 32, SPEED_1X, 0, TP_ALL, 60, 0};
 static const char *const KNOB_NAME[NK] = {"AGE", "WOW", "FLUTTER", "DRIVE", "ECHO", "TIME", "FEEDBACK", "SPACE",
                                           "BASINSKI", "LENGTH", "DECAY", "ATTACK", "RELEASE", "TAPE END", "TUNE",
-                                          "SPEED"};
+                                          "SPEED", "NATURE", "TYPE", "MOTOR", "FILTER"};
 /* each knob's range and step a detent: LENGTH seconds; TIME tens of ms; TAPE END off/on; TUNE A less 400 Hz */
-static int32_t k_lo(int k) { return k == K_LENGTH ? 2 : k == K_TIME ? 5 : k == K_TUNE ? 15 : 0; }
+static int32_t k_lo(int k) { return k == K_LENGTH ? 2 : k == K_TIME ? 5 : k == K_TUNE ? 15 : k == K_FILTER ? -50 : 0; }
 static int32_t k_hi(int k)
 {
-    return k == K_LENGTH ? 12 : k == K_TIME ? 110 : k == K_TAPEEND ? 1 : k == K_TUNE ? 46 : k == K_SPEED ? 61 : 100;
+    return k == K_LENGTH ? 12 : k == K_TIME ? 110 : k == K_TAPEEND ? 1 : k == K_TUNE ? 46 : k == K_SPEED ? 61
+         : k == K_NTYPE ? TP_NNATURE - 1 : k == K_FILTER ? 50 : 100;
 }
-static int32_t k_step(int k) { return k == K_LENGTH || k == K_TAPEEND || k == K_TUNE || k == K_SPEED ? 1 : 2; }
+static int32_t k_step(int k)
+{
+    return k == K_LENGTH || k == K_TAPEEND || k == K_TUNE || k == K_SPEED || k == K_NTYPE || k == K_FILTER ? 1 : 2;
+}
 
 /* SPEED's step as a speed: backwards negative */
 static float speed_of(int v)
@@ -133,6 +143,10 @@ static void engine_push(void)
     tp_cfg.release = kf(K_RELEASE);
     tp_cfg.tape_end = (uint8_t)set.k[K_TAPEEND];
     tp_cfg.loop_speed = speed_of(set.k[K_SPEED]);
+    tp_cfg.filter = (float)set.k[K_FILTER] * 0.02f;
+    tp_cfg.nature = kf(K_NATURE);
+    tp_cfg.nature_type = (uint8_t)set.k[K_NTYPE];
+    tp_cfg.motor_hz = set.k[K_MOTOR] ? 1.0f + 7.0f * (float)(set.k[K_MOTOR] - 2) * (1.0f / 98.0f) : 0.0f;   /* 1 .. 8 Hz */
     tp_cfg.a4 = 400.0f + (float)set.k[K_TUNE];
 }
 
@@ -248,6 +262,25 @@ static void value_text(int k, char *t, int words)
             int_text(pc, n);
             text_cat(t, n);
             text_cat(t, "%");
+        }
+        return;
+    }
+    if (k == K_NTYPE) {
+        text_cat(t, NTYPE_NAME[set.k[k] % TP_NNATURE]);
+        return;
+    }
+    if (k == K_MOTOR && !set.k[k]) {
+        text_cat(t, "OFF");
+        return;
+    }
+    if (k == K_FILTER) {                 /* "OPEN", "LP 30" (a low-pass, 30 of 50 closed), "HP 12" */
+        if (!set.k[k]) {
+            text_cat(t, "OPEN");
+        } else {
+            char n[8];
+            text_cat(t, set.k[k] < 0 ? "LP " : "HP ");
+            int_text(set.k[k] < 0 ? -set.k[k] : set.k[k], n);
+            text_cat(t, n);
         }
         return;
     }
@@ -387,6 +420,12 @@ static void input(void)
             continue;
         if (k == B_PLAY) {
             hold_press();
+        } else if (k == B_LFO || k == B_FX || k == B_SEQ || k == B_ENV || k == B_GLO) {   /* a page */
+            uint32_t p;
+            for (p = 0; p < NPAGES; p++)
+                if (PAGE_BTN[p] == k)
+                    ui.page = (uint8_t)p;
+            app_say(PAGE_NAME[ui.page], "");
         } else if (k == B_REC) {
             if (!tp_cfg.freeze) {            /* FREEZE, SPEED back to as played */
                 set.k[K_SPEED] = SPEED_1X;
@@ -463,10 +502,8 @@ static void input(void)
         }
         app_say(TP_TYPE_NAME[set.type], "");
     }
-    if ((e = plat_enc(EN_SELECT)) != 0) {
-        ui.page = (uint8_t)clamp((int32_t)ui.page + (e > 0 ? 1 : -1), 0, NPAGES - 1);
-        app_say(PAGE_NAME[ui.page], "");
-    }
+    if ((e = plat_enc(EN_SELECT)) != 0)  /* SELECT: the filter, whatever the page */
+        knob_turn(K_FILTER, e);
     {
         static const int EN_K[4] = {EN_K1, EN_K2, EN_K3, EN_K4};
         int i;
@@ -486,7 +523,8 @@ static void input(void)
             if (m >= 0 && m < 128 && ui.sounding[m])
                 lit |= 1u << i;
         }
-        plat_leds((ui.hold ? 1u << B_PLAY : 0u) | (tp_cfg.freeze ? 1u << B_REC : 0u) | (set_dirty ? 1u << B_SAVE : 0u),
+        plat_leds((ui.hold ? 1u << B_PLAY : 0u) | (tp_cfg.freeze ? 1u << B_REC : 0u) | (set_dirty ? 1u << B_SAVE : 0u)
+                      | (1u << PAGE_BTN[ui.page]),
                   lit);
     }
 }
@@ -772,6 +810,11 @@ static void draw(void)
             text_cat(t, n);
             text_cat(t, "  ");
         }
+        if (set.k[K_FILTER]) {
+            value_text(K_FILTER, n, 0);
+            text_cat(t, n);
+            text_cat(t, "  ");
+        }
         if (ui.hold)
             text_cat(t, ui.hold == 1 ? "HOLD...  " : "HOLD  ");
         if (tp_frozen) {
@@ -807,7 +850,7 @@ static void draw(void)
         cv_text(x, 23, &FONT_B, t, INK);
     }
     for (i = 0; i < NPAGES; i++)
-        cv_rect(229, 6 + 10 * i, 5, 5, ui.page == i ? ORANGE : C_LINE);
+        cv_rect(230, 4 + 9 * i, 4, 4, ui.page == i ? ORANGE : C_LINE);
     cv_blit(0, 188);
 }
 
@@ -869,6 +912,10 @@ int app_expect(const char *what, int *got)
         *got = (int)tp_passes;
     else if (!strcmp(what, "loop_len"))
         *got = (int)tp_loop_len;
+    else if (!strcmp(what, "page"))
+        *got = ui.page;
+    else if (!strcmp(what, "filter"))
+        *got = set.k[K_FILTER];
     else if (!strcmp(what, "speed_pct"))   /* the loop's speed now, %, backwards negative */
         *got = (int)(tp_loop_speed * 100.0f + (tp_loop_speed < 0.0f ? -0.5f : 0.5f));
     else if (!strcmp(what, "overdub"))

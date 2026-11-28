@@ -50,3 +50,15 @@ T-120	T one twenty
 VU	V U
 HOLD: NEW TAPE	hold for a new tape
 OCT	octave
+AMBIENCE	ambience
+NATURE	nature
+TYPE	type
+MOTOR	motor
+FILTER	filter
+STREAM	stream
+RAIN	rain
+BIRDS	birds
+ALL	all
+OPEN	open
+LP	low pass
+HP	high pass

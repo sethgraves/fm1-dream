@@ -11,7 +11,7 @@
 #endif
 
 volatile tp_cfg_t tp_cfg = {TP_CASSETTE, TP_FLUTE, 0, 0, 0.3f, 0.5f, 0.5f, 0.4f, 0.3f, 0.35f, 0.4f, 0.4f,
-                            0.5f, 0.4f, 8.0f, 1.0f, 0, 0.5f, 0.5f, 432.0f};
+                            0.5f, 0.4f, 8.0f, 1.0f, 0, 0.5f, 0.5f, 432.0f, 0.0f, 0.0f, TP_ALL, 5.2f};
 volatile float tp_speed = 1.0f, tp_reel_turns, tp_drop, tp_peak, tp_vu[2];
 volatile uint32_t tp_notes, tp_drops, tp_drags;
 volatile uint8_t tp_voices;
@@ -147,8 +147,7 @@ static const patch_t PATCHES[TP_NPATCH] = {
 #ifndef PF_H2
 #define PF_H2 5.0f                     /* the second harmonic, from the output's square: brighter as the breath grows */
 #endif
-#define MOTOR_HZ 5.2f                  /* the vibraphone's motor: its discs turning in the tubes */
-#define MOTOR_DEPTH 0.45f
+#define MOTOR_DEPTH 0.45f              /* the vibraphone's motor (its speed: tp_cfg.motor_hz, 0 off) */
 
 /* the choir's vowel: "aah", three formants (Chamberlin's filter coefficient, Q) */
 #define F1 730.0f
@@ -815,6 +814,126 @@ static inline void loop_tick(float in, float decay, float speed, int overdub, fl
     haas_w = (haas_w + 1u) & 511u;
 }
 
+/* ------------------------------------------------------------------ nature --- */
+/* by itself, not by the keys: a stream (noise between ~400 Hz and ~2.5 kHz, swelling slowly, drops on the water),
+ * rain (a wider hiss and many small drops), birds (now and then a song of a few chirps), or all of them */
+static uint32_t nclock;                /* samples, for the birds' timing */
+static float st_l[2], st_r[2], st_ph, rn_l, rn_r;
+typedef struct {
+    float ph, f0, f1, t, len, amp;
+    int left;                          /* chirps left in this song */
+    uint32_t next;
+    float pan;
+} bird_t;
+static bird_t bird;
+typedef struct {
+    float ph, inc, amp, pan;
+} ndrop_t;
+static ndrop_t drops[4];
+
+static inline void nndrop_tick(ndrop_t *d, float lvl, uint32_t chance, float lo, float span, float amp, float *l, float *r)
+{
+    float s;
+    if (d->amp > 0.0005f) {
+        d->ph += d->inc;
+        if (d->ph >= 1.0f)
+            d->ph -= 1.0f;
+        d->inc *= 0.99993f;            /* a drop's pitch falls as it rings */
+        s = sin01(d->ph) * d->amp * lvl;
+        d->amp *= 0.9985f;
+        *l += s * (0.5f - 0.5f * d->pan);
+        *r += s * (0.5f + 0.5f * d->pan);
+    } else if ((rnd() & 0xFFFFu) < chance) {
+        d->ph = 0.0f;
+        d->inc = (lo + span * rndf()) / TP_SR;
+        d->amp = amp * (0.4f + 0.6f * rndf());
+        d->pan = rnds() * 0.85f;
+    }
+}
+
+static inline void nature_tick(float lvl, int type, float *l, float *r)
+{
+    float s;
+    int stream = type == TP_STREAM || type == TP_ALL, rain = type == TP_RAIN || type == TP_ALL,
+        birds = type == TP_BIRDS || type == TP_ALL;
+    nclock++;
+    if (stream) {
+        float nl = rnds(), nr = rnds(), a;
+        st_l[0] += (nl - st_l[0]) * 0.3f;
+        st_l[1] += (st_l[0] - st_l[1]) * 0.055f;
+        st_r[0] += (nr - st_r[0]) * 0.3f;
+        st_r[1] += (st_r[0] - st_r[1]) * 0.055f;
+        st_ph += 0.13f / TP_SR;
+        if (st_ph >= 1.0f)
+            st_ph -= 1.0f;
+        a = lvl * 0.35f * (0.7f + 0.3f * sin01(st_ph));
+        *l += (st_l[0] - st_l[1]) * a;
+        *r += (st_r[0] - st_r[1]) * a;
+        nndrop_tick(&drops[0], lvl, 9u, 1400.0f, 2600.0f, 0.13f, l, r);
+    }
+    if (rain) {                        /* a soft, wide hiss, and many small high drops */
+        float nl = rnds(), nr = rnds();
+        rn_l += (nl - rn_l) * 0.5f;
+        rn_r += (nr - rn_r) * 0.5f;
+        *l += rn_l * lvl * 0.1f;
+        *r += rn_r * lvl * 0.1f;
+        nndrop_tick(&drops[1], lvl, 160u, 2500.0f, 4000.0f, 0.05f, l, r);
+        nndrop_tick(&drops[2], lvl, 160u, 2500.0f, 4000.0f, 0.05f, l, r);
+        nndrop_tick(&drops[3], lvl, 60u, 1200.0f, 1800.0f, 0.07f, l, r);
+    }
+    if (!birds)
+        return;
+    if (bird.left > 0) {
+        if ((int32_t)(nclock - bird.next) >= 0) {
+            float env;
+            bird.t += 1.0f / TP_SR;
+            if (bird.t >= bird.len) {  /* the chirp ends; a gap; the next */
+                bird.left--;
+                bird.t = 0.0f;
+                bird.len = 0.05f + 0.1f * rndf();
+                bird.f0 = bird.f1 * (0.8f + 0.5f * rndf());
+                bird.f1 = 2200.0f + 2800.0f * rndf();
+                bird.next = nclock + (uint32_t)((0.04f + 0.18f * rndf()) * TP_SR);
+            } else {
+                float x = bird.t / bird.len;
+                env = sin01(0.5f * x);
+                bird.ph += lerp(bird.f0, bird.f1, x) / TP_SR;
+                if (bird.ph >= 1.0f)
+                    bird.ph -= 1.0f;
+                s = sin01(bird.ph) * env * env * bird.amp * lvl;
+                *l += s * (0.5f - 0.5f * bird.pan);
+                *r += s * (0.5f + 0.5f * bird.pan);
+            }
+        }
+    } else if ((int32_t)(nclock - bird.next) >= 0) {
+        if (lvl > 0.05f && rndf() < (type == TP_BIRDS ? 0.9f : 0.6f)) {
+            bird.left = 3 + (int)(rnd() % 5u);
+            bird.t = 0.0f;
+            bird.len = 0.06f + 0.08f * rndf();
+            bird.f0 = 2500.0f + 2000.0f * rndf();
+            bird.f1 = bird.f0 * (0.7f + 0.8f * rndf());
+            bird.amp = 0.07f + 0.09f * rndf();
+            bird.pan = rnds() * 0.9f;
+        }
+        bird.next = nclock + (uint32_t)((type == TP_BIRDS ? 1.5f + 4.0f * rndf() : 4.0f + 9.0f * rndf()) * TP_SR);
+    }
+}
+
+/* ------------------------------------------------------------------ filter --- */
+/* one knob: down from the middle a low-pass closing (to ~150 Hz), up a high-pass rising (to ~5 kHz); a state-variable
+ * filter (Zavalishin's, trapezoidal), a little resonance */
+static float fs1[2], fs2[2], fcut = 18000.0f;
+
+static inline float svf(int ch, float x, float g, float k, float d, int hp)
+{
+    float h = (x - (k + g) * fs1[ch] - fs2[ch]) * d, v1 = g * h, b = v1 + fs1[ch], v2, lo;
+    fs1[ch] = b + v1;
+    v2 = g * b;
+    lo = v2 + fs2[ch];
+    fs2[ch] = lo + v2;
+    return hp ? h : lo;
+}
+
 /* ------------------------------------------------------------------ render --- */
 static float gain_now, fz;              /* fz: the loop heard, 0..1, gliding with FREEZE */
 
@@ -850,7 +969,8 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
     uint32_t i, k;
     float dt = (float)n / TP_SR, fb = 0.70f + 0.24f * c.space, wet = c.space * 0.55f,
           damp = onepole(lerp(5500.0f, 3200.0f, c.space)), pk = 0.0f;
-    float vs[2] = {0.0f, 0.0f};
+    float vs[2] = {0.0f, 0.0f}, f_g = 1.0f, f_k = 1.25f, f_d = 1.0f;
+    int f_hp = 0, f_on = 0;
     float a_lp, a_lpd, a_hp, a_az, a_hiss, sat_norm, ka[TP_NPATCH], kr[TP_NPATCH], a_str, a_pad, a_etone, wob_e;
     int nv = 0;
 
@@ -921,6 +1041,20 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
             nv++;
         }
     tp_voices = (uint8_t)nv;
+    /* the filter: its cutoff glides (no steps heard as the knob turns); open in the middle: bypassed */
+    {
+        float f = c.filter, target = f < 0.0f ? 18000.0f * fm_powf(150.0f / 18000.0f, -f)
+                                              : 20.0f * fm_powf(5000.0f / 20.0f, f);
+        fcut *= fm_powf(target / fcut, 0.25f);
+        f_hp = f > 0.0f;
+        f_on = fm_fabsf(f) > 0.005f;
+        {
+            float w = 3.1415927f * fm_minf(fcut, 19000.0f) / TP_SR;
+            f_g = fm_sinf(w) / fm_cosf(w);   /* tan */
+            f_k = 1.25f;                     /* 1/Q: a little resonance */
+            f_d = 1.0f / (1.0f + f_k * f_g + f_g * f_g);
+        }
+    }
     a_str = onepole(PATCHES[TP_STRINGS].bright);
     a_pad = onepole(PATCHES[TP_PAD].bright);
     a_etone = onepole(lerp(4200.0f, 1800.0f, c.age)) * 3.0f;    /* at 14.7 kHz */
@@ -950,10 +1084,10 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
         for (i = 0; i < n; i++) {
             float l = 0.0f, r = 0.0f, x, d, dd, rl, rr, f0, f1;
             /* the vibraphone's motor: one for all its bars */
-            motor_ph += MOTOR_HZ / TP_SR;
+            motor_ph += c.motor_hz * (1.0f / TP_SR);
             if (motor_ph >= 1.0f)
                 motor_ph -= 1.0f;
-            motor_gain = 1.0f - MOTOR_DEPTH * (0.5f + 0.5f * sin01(motor_ph));
+            motor_gain = c.motor_hz > 0.05f ? 1.0f - MOTOR_DEPTH * (0.5f + 0.5f * sin01(motor_ph)) : 1.0f;
             /* the voices */
             for (k = 0; k < NVOICE; k++) {
                 voice_t *v = &vx[k];
@@ -974,12 +1108,20 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
                 l = l * (1.0f - b) + ll * b * 1.6f;   /* the loop a shade up: the mu-law and the wear take some */
                 r = r * (1.0f - b) + lrr * b * 1.6f;
             }
+            /* the filter */
+            if (f_on) {
+                l = svf(0, l, f_g, f_k, f_d, f_hp);
+                r = svf(1, r, f_g, f_k, f_d, f_hp);
+            }
             /* the echo */
             if (c.echo > 0.005f || c.echo_fb > 0.0f) {
                 x = echo_tick(0.5f * (l + r), c.echo_time, c.echo_fb, a_etone, wob_e);
                 l += x * c.echo;
                 r += x * c.echo;
             }
+            /* nature, by itself, into the room and the tape */
+            if (c.nature > 0.005f)
+                nature_tick(c.nature, c.nature_type, &l, &r);
             /* the room */
             {
                 float wl, wr;

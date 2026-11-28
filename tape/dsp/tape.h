@@ -16,6 +16,9 @@
  * every knob still works on it. Its SPEED slides like a reel slowed by hand (half: an octave down; backwards too);
  * held, REC records onto it, sound on sound, each layer wearing from the time it goes on.
  *
+ * A filter (one knob: a low-pass one way, a high-pass the other) on the voices and the frozen loop, before the echo
+ * and the tape; and nature (a stream, rain, birds) playing by itself, through the room and the tape.
+ *
  * Threads: tp_render() runs in the audio interrupt and reads tp_cfg once a block; the main loop writes tp_cfg and
  * sends notes with tp_note_on/off (a queue). Float only, no libm (fastmath.h), no 64-bit multiplies (felucca-bsp
  * docs/CPU.md). */
@@ -45,7 +48,12 @@ typedef struct {
     uint8_t overdub;                   /* 1, frozen: what is played goes onto the loop (sound on sound) */
     float attack, release;             /* 0..1: the patch's own at 0.5 */
     float a4;                          /* the tuning: A above middle C, Hz (432 by default) */
+    float filter;                      /* -1..1: 0 open; down, a low-pass closing; up, a high-pass rising */
+    float nature;                      /* 0..1: the nature's level (it plays by itself, through the room and tape) */
+    uint8_t nature_type;               /* TP_STREAM .. TP_ALL */
+    float motor_hz;                    /* the vibraphone's motor: 0 off */
 } tp_cfg_t;
+enum { TP_STREAM, TP_RAIN, TP_BIRDS, TP_ALL, TP_NNATURE };
 
 extern volatile tp_cfg_t tp_cfg;
 extern const char *const TP_TYPE_NAME[TP_NTYPES];
