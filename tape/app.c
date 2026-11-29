@@ -11,11 +11,11 @@
  *               held, what is played goes onto the loop while it's held (sound on sound)
  *   SELECT      FILTER: the middle open; down a low-pass closing, up a high-pass rising
  *   the pages, each on its button (lit): LFO TAPE (AGE, WOW, FLUTTER, DRIVE), FX ECHO (ECHO, TIME, FEEDBACK,
- *               SPACE), SEL LOOP (BASINSKI, LENGTH, DECAY, SPEED), ENV SETUP (ATTACK, RELEASE, TAPE END, TUNE),
+ *               SPACE), SEL LOOP (LEVEL, LENGTH, BASINSKI, SPEED), ENV SETUP (ATTACK, RELEASE, TAPE END, TUNE),
  *               GLO AMBIENCE (NATURE, TYPE: STREAM RAIN BIRDS ALL, MOTOR: the vibes' motor, OFF or its speed)
  *   OCT- OCT+   the keys an octave down or up (-2 .. +2)
  *   HOME        shows the CPU (now / its peak); held 2 s, the tape's wear back to new
- *   SAVE        keeps the settings for the next power-on
+ *   SAVE        (free; every power-on starts fresh from the defaults)
  *   MASTER      volume
  *
  * Wear: the tape wears as it plays, and remembers. Every hour of playing ages it a little more, on top of AGE, up
@@ -26,7 +26,7 @@
 #include "tape.h"
 
 #define SET_MAGIC 0x54505634u            /* "TPV4": the played instrument */
-enum { K_AGE, K_WOW, K_FLUTTER, K_DRIVE, K_ECHO, K_TIME, K_FB, K_SPACE, K_BASINSKI, K_LENGTH, K_DECAY, K_ATTACK,
+enum { K_AGE, K_WOW, K_FLUTTER, K_DRIVE, K_ECHO, K_TIME, K_FB, K_SPACE, K_LEVEL, K_LENGTH, K_DECAY, K_ATTACK,
        K_RELEASE, K_TAPEEND, K_TUNE, K_SPEED, K_NATURE, K_NTYPE, K_MOTOR, K_FILTER, NK };
 /* SPEED, a step a semitone: 0 backwards as played .. 24 backwards two octaves down, then 25 forwards two octaves
  * down .. 49 as played .. 61 an octave up */
@@ -34,7 +34,7 @@ enum { K_AGE, K_WOW, K_FLUTTER, K_DRIVE, K_ECHO, K_TIME, K_FB, K_SPACE, K_BASINS
 #define NPAGES 5
 static const int8_t PAGE_K[NPAGES][4] = {{K_AGE, K_WOW, K_FLUTTER, K_DRIVE},
                                          {K_ECHO, K_TIME, K_FB, K_SPACE},
-                                         {K_BASINSKI, K_LENGTH, K_DECAY, K_SPEED},
+                                         {K_LEVEL, K_LENGTH, K_DECAY, K_SPEED},
                                          {K_ATTACK, K_RELEASE, K_TAPEEND, K_TUNE},
                                          {K_NATURE, K_NTYPE, K_MOTOR, -1}};
 static const char *const PAGE_NAME[NPAGES] = {"TAPE", "ECHO", "LOOP", "SETUP", "AMBIENCE"};
@@ -42,9 +42,9 @@ static const char *const PAGE_NAME[NPAGES] = {"TAPE", "ECHO", "LOOP", "SETUP", "
  * ambience */
 static const uint8_t PAGE_BTN[NPAGES] = {B_LFO, B_FX, B_SEL, B_ENV, B_GLO};
 static const char *const NTYPE_NAME[TP_NNATURE] = {"STREAM", "RAIN", "BIRDS", "ALL"};
-static const int8_t K_DEF[NK] = {30, 50, 50, 40, 30, 40, 40, 40, 60, 8, 40, 50, 50, 0, 32, SPEED_1X, 0, TP_ALL, 60, 0};
+static const int8_t K_DEF[NK] = {30, 50, 50, 40, 30, 40, 40, 40, 70, 8, 40, 50, 50, 0, 32, SPEED_1X, 0, TP_ALL, 60, 0};
 static const char *const KNOB_NAME[NK] = {"AGE", "WOW", "FLUTTER", "DRIVE", "ECHO", "TIME", "FEEDBACK", "SPACE",
-                                          "BASINSKI", "LENGTH", "DECAY", "ATTACK", "RELEASE", "TAPE END", "TUNE",
+                                          "LEVEL", "LENGTH", "BASINSKI", "ATTACK", "RELEASE", "TAPE END", "TUNE",
                                           "SPEED", "NATURE", "TYPE", "MOTOR", "FILTER"};
 /* each knob's range and step a detent: LENGTH seconds; TIME tens of ms; TAPE END off/on; TUNE A less 400 Hz */
 static int32_t k_lo(int k) { return k == K_LENGTH ? 2 : k == K_TIME ? 5 : k == K_TUNE ? 15 : k == K_FILTER ? -50 : 0; }
@@ -96,18 +96,6 @@ static void settings_defaults(void)
         set.k[i] = K_DEF[i];
 }
 
-static int settings_ok(void)
-{
-    int i;
-    if (set.magic != SET_MAGIC || set.type >= TP_NTYPES || set.patch >= TP_NPATCH || set.oct < -2
-        || set.oct > 2)
-        return 0;
-    for (i = 0; i < NK; i++)
-        if (set.k[i] < k_lo(i) || set.k[i] > k_hi(i))
-            return 0;
-    return 1;
-}
-
 /* the wear's share of the age: +0.4 at ten hours, most of it early, none past */
 static float wear_age(void)
 {
@@ -137,7 +125,7 @@ static void engine_push(void)
     tp_cfg.echo_time = (float)set.k[K_TIME] * 0.01f;
     tp_cfg.echo_fb = kf(K_FB) * 0.95f;
     tp_cfg.space = kf(K_SPACE);
-    tp_cfg.basinski = kf(K_BASINSKI);
+    tp_cfg.loop_level = kf(K_LEVEL);
     tp_cfg.length = (float)set.k[K_LENGTH];
     tp_cfg.decay = kf(K_DECAY);
     tp_cfg.attack = kf(K_ATTACK);
@@ -153,8 +141,7 @@ static void engine_push(void)
 
 void app_init(void)
 {
-    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || !settings_ok())
-        settings_defaults();
+    settings_defaults();                 /* every power-on starts fresh; only the tape's wear is remembered */
     if (plat_store_load(OBJ_WEAR, &wear, sizeof wear) != (int)sizeof wear || wear.magic != WEAR_MAGIC) {
         wear.magic = WEAR_MAGIC;
         wear.seconds = 0;
@@ -321,8 +308,8 @@ static void note_up(int m)
         ui.sounding[m] = 0;
         tp_note_off(m);
     }
-    if (ui.hold == 1 && ui.ndown == 0)
-        ui.hold = 2;                     /* the chord is in */
+    if (ui.hold == 1)
+        ui.hold = 2;                     /* the first key up: the chord is in, and what's played now isn't */
 }
 
 static void hold_press(void)
@@ -347,7 +334,7 @@ static void hold_press(void)
             any = 1;
         }
     if (any) {
-        ui.hold = 1;                     /* the keys still down are the chord; more added until they all let go */
+        ui.hold = 2;                     /* the keys down now are the chord, and nothing after */
         app_say("HOLD", "ON");
     } else {
         ui.hold = 1;
@@ -446,14 +433,6 @@ static void input(void)
             }
             int_text(set.oct, t);
             app_say("OCTAVE", t);
-        } else if (k == B_SAVE) {
-            if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0) {
-                set_dirty = 0;
-                wear_save();
-                app_say("SAVED", "");
-            } else {
-                app_say("SAVE", "FAILED");
-            }
         } else if (k == B_HOME) {        /* the CPU (now / its peak), and held: a new tape */
             char c[24], m[8];
             ui.home_t = now | 1u;
@@ -524,7 +503,7 @@ static void input(void)
             if (m >= 0 && m < 128 && ui.sounding[m])
                 lit |= 1u << i;
         }
-        plat_leds((ui.hold ? 1u << B_PLAY : 0u) | (tp_cfg.freeze ? 1u << B_REC : 0u) | (set_dirty ? 1u << B_SAVE : 0u)
+        plat_leds((ui.hold ? 1u << B_PLAY : 0u) | (tp_cfg.freeze ? 1u << B_REC : 0u)
                       | (1u << PAGE_BTN[ui.page]),
                   lit);
     }

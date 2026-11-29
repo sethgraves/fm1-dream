@@ -122,7 +122,7 @@ static const patch_t PATCHES[TP_NPATCH] = {
     /* PAD: warm detuned saws, a slow swell */
     {1.2f, 2.2f, 0.43f, 0.0f, 2.0f, 0.0f, 0.0f, 0.0f, 1300.0f},
     /* BELL: soft FM, ringing out */
-    {0.002f, 1.5f, 0.63f, 0.0f, 1.5f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {0.006f, 1.5f, 0.38f, 0.0f, 1.5f, 0.0f, 0.0f, 0.0f, 0.0f},
     /* VIBES: a vibraphone's bar (its 1st, 4th and 10th partials), the motor's tremolo on it; the pedal down */
     {0.002f, 1.8f, 0.50f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
     /* FLUTE: a physical model, after Perry Cook's (STK): breath through a jet driving a bore. Its breath is in the
@@ -235,7 +235,7 @@ static void voice_on(int note, float vel, int patch, int held)
         }
         v->chiff = 1.0f;
         v->mph = 0.0f;
-        v->idx = 1.2f + 1.6f * vel;
+        v->idx = 0.9f + 1.2f * vel;      /* the strike: softer than it was, so it sits with the others */
         v->ring = 1.0f;
         if (patch == TP_PFLUTE && (fresh || was != TP_PFLUTE)) {   /* an empty bore and jet (unless it's a flute
                                                                     * already sounding: then it slurs) */
@@ -341,7 +341,7 @@ static void voice_block(voice_t *v, float dt, float wowk, int tape_end, float ag
             break;
         }
     }
-    if (tape_end && v->gate && v->t > 8.0f && v->patch <= TP_CHOIR)
+    if (tape_end && v->gate && !v->held && v->t > 8.0f && v->patch <= TP_CHOIR)
         v->gate = 0;                   /* the strip of tape has run out */
 }
 
@@ -463,7 +463,8 @@ static inline float voice_tick(voice_t *v, float ka, float kr, float a_lp)
                 v->ph[o] -= 1.0f;
         }
         s = (sin01(v->ph[0]) * v->ring + sin01(v->ph[1]) * v->idx + sin01(v->ph[2]) * v->mph) * motor_gain;
-        v->ring *= 0.999985f;          /* the bar: ~1.5 s to half */
+        if (!v->held || v->ring > 0.45f) /* the bar: ~1.5 s to half; HOLD's settles and sings on */
+            v->ring *= 0.999985f;
         v->idx *= 0.99965f;            /* the 4th: ~45 ms */
         v->mph *= 0.9985f;             /* the 10th: ~10 ms, the mallet */
         break;
@@ -478,7 +479,8 @@ static inline float voice_tick(voice_t *v, float ka, float kr, float a_lp)
         ph = v->ph[0] + v->idx * 0.159f * psin01(v->mph);
         ph -= (float)(int32_t)(ph + 1.0f) - 1.0f;
         s = sin01(ph) * v->ring;
-        v->ring *= 0.99997f;           /* it rings out over a few seconds, held or not */
+        if (!v->held || v->ring > 0.4f)  /* it rings out over a few seconds; HOLD's settles and sings on */
+            v->ring *= 0.99997f;
         v->idx *= 0.99992f;
         break;
     }
@@ -1116,19 +1118,15 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
                 r += x * (0.5f + 0.5f * v->pan);
             }
             /* the loop: it records the voices, the last LENGTH seconds; frozen, it plays them back into the echo,
-             * the room and the tape with what is played now, BASINSKI the balance */
+             * the room and the tape with what is played now, LEVEL its volume */
             {
                 float ll, lrr, b;
                 loop_tick(0.5f * (l + r), c.decay, c.loop_speed, c.overdub, &ll, &lrr);
                 fz += ((tp_frozen ? 1.0f : 0.0f) - fz) * 0.0005f;   /* ~50 ms */
-                b = c.basinski * fz;           /* the balance: the loop up quickly, what's played down past the middle */
-                {
-                    float gl = b < 1.0f ? fm_exp2f(0.45f * fm_log2f(1.0f - b)) : 0.0f,   /* (1 - b)^0.45 */
-                          gp = 1.6f * fm_minf(b * 1.6f, 1.0f) * lmake;                    /* +4 dB, and the
-                                                    * makeup: the loop held at its level as it wears */
-                    l = l * gl + ll * gp;
-                    r = r * gl + lrr * gp;
-                }
+                b = 2.5f * c.loop_level * fz * lmake;   /* LEVEL: the loop alone (up to +8 dB); what's played
+                                                         * stays full. The makeup holds the loop as it wears */
+                l += ll * b;
+                r += lrr * b;
             }
             /* the filter */
             if (f_on) {

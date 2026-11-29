@@ -124,6 +124,42 @@ expect voices 1
 tap PLAY
 wait 1500
 expect voices 0
+# HOLD: the chord is in at the first key up, so a melody started before the last key lets go isn't held
+tap PLAY
+key 7 down
+key 11 down
+key 14 down
+wait 100
+key 7 up
+key 11 up
+key 16 down
+wait 50
+key 14 up
+wait 100
+key 16 up
+wait 2000
+expect hold 2
+expect voices 3
+tapkey 19
+wait 2000
+expect voices 3
+tap PLAY
+wait 2000
+expect voices 0
+# HOLD with TAPE END on: the held chord doesn't run out (what's played does)
+tap ENV
+turn K3 1
+key 7 down
+key 11 down
+tap PLAY
+key 7 up
+key 11 up
+wait 10000
+expect voices 2
+tap PLAY
+wait 2000
+turn K3 -1
+tap LFO
 # FREEZE: play for the loop's 8 s, freeze it, let it wear
 wav freeze.wav
 key 7 down
@@ -240,14 +276,11 @@ expect voices 1
 midi 80 3C 00
 wait 1500
 expect voices 0
-# SAVE, and back after a reboot; the wear counted
-tap SAVE
-wait 30
-expect dirty 0
+# a reboot: everything back to the defaults, only the wear kept
 reboot
 wait 600
-expect patch 1
-expect wear_s >60
+expect patch 0
+expect oct 0
 press HOME
 wait 2200
 release HOME

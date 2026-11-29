@@ -40,8 +40,8 @@ typedef struct {
     float drive;                       /* 0..1: how hard it hits the tape */
     float space;                       /* 0..1: the room */
     float echo, echo_time, echo_fb;    /* the tape echo: level 0..1, time s (0.05 .. 1.1), feedback 0..1 */
-    float basinski;                    /* 0..1: how much of the frozen loop is heard */
-    float decay;                       /* 0..1: how fast the frozen loop disintegrates */
+    float loop_level;                  /* 0..1: LEVEL, the frozen loop's volume (what's played stays full) */
+    float decay;                       /* 0..1: BASINSKI, how fast the frozen loop disintegrates */
     float length;                      /* the loop, seconds (TP_LOOP_MIN .. tp_loop_max()) */
     float loop_speed;                  /* the frozen loop's speed: 1 as played, 0.5 an octave down, -1 backwards (the
                                         * reel glides to it); a new FREEZE starts at 1 */

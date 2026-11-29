@@ -21,7 +21,7 @@ and AGE over all of it.
 holds it: what you just played goes round and round, and every pass the oxide comes off a little more, always where
 it was already coming off, until only hiss and fragments are left (after William Basinski's *Disintegration
 Loops*). It plays back into the echo, the room and the tape along with what you play now, so every knob still works
-on it; BASINSKI is the balance between the two. SPEED slides the frozen loop like a reel slowed by hand, gliding
+on it; LEVEL is its volume, and BASINSKI how fast it comes apart. SPEED slides the frozen loop like a reel slowed by hand, gliding
 there: half speed an octave down and twice as long, a quarter, double, and backwards; each new freeze starts as
 played. Hold REC while it's frozen and what you play goes onto the loop, sound on sound, under the old, each layer
 wearing from the time it goes on. A tap on REC lets it go. The gauge under the tape is the loop laid
@@ -32,23 +32,23 @@ flat: amber where the oxide holds, dark where it has gone.
 | Keys | Play (F3 to G5); MIDI notes in from USB and the TRS jack too |
 | PRESET | The patch: M-FLUTE, M-STRINGS, M-CHOIR, PAD, BELL, VIBES, SYN-FLUTE |
 | ALGORITHM | The tape: CASSETTE, MICROCASSETTE, VHS, REEL TO REEL |
-| PLAY | HOLD: the chord held down when you press it stays (or, with nothing held, the next chord you play), and the keys play on over it; again: it goes |
+| PLAY | HOLD: the chord held down when you press it stays (or, with nothing held, the next chord you play: it's set the moment you lift a finger), and the keys play on over it; held BELL and VIBES settle and sing on; again: it goes |
 | REC | FREEZE. Frozen: tap to let it go; hold to play onto the loop (sound on sound) |
 | OCT- / OCT+ | The keys down or up an octave (-2 to +2) |
 | SELECT | FILTER, ten steps each way: the middle open; down a low-pass closing (to ~150 Hz), up a high-pass rising (to ~5 kHz), a little resonance. On the voices and the frozen loop, before the echo and the tape |
 | LFO: page TAPE | AGE, WOW, FLUTTER, DRIVE (WOW and FLUTTER: the tape's own at 50) |
 | FX: page ECHO | ECHO (level), TIME (50 to 1100 ms), FEEDBACK, SPACE (the room) |
-| SEL: page LOOP | BASINSKI, LENGTH (2 to 12 s), DECAY, SPEED (REV 1X .. REV 1/4, 1/4 .. 1X .. 2X, a semitone a step) |
-| ENV: page SETUP | ATTACK, RELEASE (the patch's own at 50), TAPE END (OFF or 8 S), TUNE (A = 415 to 446 Hz, 432 by default) |
+| SEL: page LOOP | LEVEL (the loop's volume), LENGTH (2 to 12 s), BASINSKI (how fast it wears), SPEED (REV 1X .. REV 1/4, 1/4 .. 1X .. 2X, a semitone a step) |
+| ENV: page SETUP | ATTACK, RELEASE (the patch's own at 50), TAPE END (OFF or 8 S; held notes never run out), TUNE (A = 415 to 446 Hz, 432 by default) |
 | GLO: page AMBIENCE | NATURE (level), TYPE (STREAM, RAIN, BIRDS, ALL), MOTOR (the vibes' motor: OFF, or 1 to 8 Hz) |
 | HOME | Shows the CPU (now / its peak); held 2 s, the tape's wear back to new |
-| SAVE | Keeps the settings for the next power-on |
+| SAVE | Free. Every power-on starts fresh from the defaults; only the tape's wear is remembered |
 
 **Ambience.** Nature that plays by itself, through the room and the tape: a stream (water and drops), rain (a soft
 wide hiss and many small drops), birds (a few chirps now and then), or all of them.
 
-**Level.** BASINSKI brings the frozen loop up quickly and what's played down past the middle: about level at 30,
-the loop ~6 dB over what's played at 60, the loop alone at 100. The loop holds the level it was frozen at as it
+**Level.** LEVEL is the frozen loop's volume alone; what you play is always at full. At 70 (the default) the loop sits about 5 dB up,
+8 dB at 100. The loop holds the level it was frozen at as it
 wears (up to +8 dB of makeup): it falls apart in its sound, the dulling, the dropouts and the holes, not by fading.
 A limiter at the very end keeps the output under -2 dBFS however it all stacks up.
 
