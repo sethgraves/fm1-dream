@@ -35,7 +35,7 @@ flat: amber where the oxide holds, dark where it has gone.
 | PLAY | HOLD: the chord held down when you press it stays (or, with nothing held, the next chord you play: it's set the moment you lift a finger), and the keys play on over it; held BELL and VIBES settle and sing on; again: it goes |
 | REC | FREEZE. Frozen: tap to let it go; hold to play onto the loop (sound on sound) |
 | OCT- / OCT+ | The keys down or up an octave (-2 to +2) |
-| SELECT | FILTER, ten steps each way: the middle open; down a low-pass closing (to ~150 Hz), up a high-pass rising (to ~5 kHz), a little resonance. On the voices and the frozen loop, before the echo and the tape |
+| SELECT | FILTER, ten steps each way: the middle open; down a low-pass closing (to ~150 Hz), up a high-pass rising (to ~5 kHz), a little resonance. On what you play (the held chord too), before the loop records it: the moves go onto the loop with each layer, and the layers already on it keep theirs. Then the echo and the room |
 | LFO: page TAPE | AGE, WOW, FLUTTER, DRIVE (WOW and FLUTTER: the tape's own at 50) |
 | FX: page ECHO | ECHO (level), TIME (50 to 1100 ms), FEEDBACK, SPACE (the room) |
 | SEL: page LOOP | LEVEL (the loop's volume), LENGTH (2 to 12 s), BASINSKI (how fast it wears), SPEED (REV 1X .. REV 1/4, 1/4 .. 1X .. 2X, a semitone a step) |

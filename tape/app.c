@@ -10,6 +10,7 @@
  *   REC         FREEZE: the loop holds what was just played and plays it, wearing. Frozen: a tap lets it go;
  *               held, what is played goes onto the loop while it's held (sound on sound)
  *   SELECT      FILTER: the middle open; down a low-pass closing, up a high-pass rising
+ *               (on what's played, before the loop: its moves are recorded with each layer)
  *   the pages, each on its button (lit): LFO TAPE (AGE, WOW, FLUTTER, DRIVE), FX ECHO (ECHO, TIME, FEEDBACK,
  *               SPACE), SEL LOOP (LEVEL, LENGTH, BASINSKI, SPEED), ENV SETUP (ATTACK, RELEASE, TAPE END, TUNE),
  *               GLO AMBIENCE (NATURE, TYPE: STREAM RAIN BIRDS ALL, MOTOR: the vibes' motor, OFF or its speed)

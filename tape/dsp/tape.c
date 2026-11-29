@@ -1117,6 +1117,12 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
                 l += x * (0.5f - 0.5f * v->pan);
                 r += x * (0.5f + 0.5f * v->pan);
             }
+            /* the filter: on what's played (the held chord too), before the loop, so its moves are recorded with
+             * each layer and the layers already down keep theirs; then on into the echo and the room */
+            if (f_on) {
+                l = svf(0, l, f_g, f_k, f_d, f_hp);
+                r = svf(1, r, f_g, f_k, f_d, f_hp);
+            }
             /* the loop: it records the voices, the last LENGTH seconds; frozen, it plays them back into the echo,
              * the room and the tape with what is played now, LEVEL its volume */
             {
@@ -1127,11 +1133,6 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
                                                          * stays full. The makeup holds the loop as it wears */
                 l += ll * b;
                 r += lrr * b;
-            }
-            /* the filter */
-            if (f_on) {
-                l = svf(0, l, f_g, f_k, f_d, f_hp);
-                r = svf(1, r, f_g, f_k, f_d, f_hp);
             }
             /* the echo */
             if (c.echo > 0.005f || c.echo_fb > 0.0f) {
