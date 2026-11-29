@@ -669,6 +669,9 @@ static float lacc, lold, lnew, lwear, lgen;
 static float rpos, spd = 1.0f, lsum; /* frozen: the head (loop samples, fractional), its speed, the input since */
 static uint32_t lcnt;
 static int32_t wlast = -1;              /* the loop sample last worn (and written) */
+static float lsq, lref, lmake = 1.0f, lmake_t = 1.0f;   /* the loop's level: this pass's sum of squares, the first
+                                                         * pass's level (the reference), the makeup and its target */
+static uint32_t lsqn;
 volatile float tp_loop_speed = 1.0f;
 static float haas[512];                /* the loop's right: its left a few ms later, for some width */
 static uint32_t haas_w;
@@ -747,8 +750,8 @@ static void loop_pass_sample(uint32_t i, float decay, float add, int overdub)
         keep = 0.0f;                                           /* and gone */
     x = lgen * keep + rnds() * 0.0005f * (0.3f + decay);      /* the pass writes its own hiss */
     if (overdub)
-        x = x * 0.72f + add * 0.7f;                            /* sound on sound: the old under the new, a layer
-                                                                * no louder than one */
+        x = x * 0.85f + add * 0.85f;                           /* sound on sound: the new as played, the old a
+                                                                * little under it */
     loop[i] = ulaw_enc(x);
 }
 
@@ -784,14 +787,20 @@ static inline void loop_tick(float in, float decay, float speed, int overdub, fl
         lsum += in;
         lcnt++;
         rpos += spd * (1.0f / (float)TP_LOOP_DIV);
-        if (rpos >= (float)len) {                      /* round again, forwards or back: a pass */
-            rpos -= (float)len;
+        if (rpos >= (float)len || rpos < 0.0f) {       /* round again, forwards or back: a pass */
+            rpos += rpos < 0.0f ? (float)len : -(float)len;
             loop_wear(decay, (len + TP_CELL - 1u) / TP_CELL);
             tp_passes++;
-        } else if (rpos < 0.0f) {
-            rpos += (float)len;
-            loop_wear(decay, (len + TP_CELL - 1u) / TP_CELL);
-            tp_passes++;
+            if (lsqn) {                                /* the pass's level: the first is the reference; later the
+                                                        * makeup holds it there (up to +8 dB: the hiss stays hiss) */
+                float lv = fm_sqrtf(lsq / (float)lsqn);
+                if (lref <= 0.0f)
+                    lref = lv;
+                else if (lv > 1e-5f)
+                    lmake_t = fm_clampf(lref / lv, 1.0f, 2.5f);
+            }
+            lsq = 0.0f;
+            lsqn = 0;
         }
         ip = (int32_t)rpos;
         if (ip >= (int32_t)len)
@@ -806,6 +815,9 @@ static inline void loop_tick(float in, float decay, float speed, int overdub, fl
         a = ulaw_dec[loop[ip]];
         b = ulaw_dec[loop[i1]];
         y = a + (b - a) * (rpos - (float)ip);
+        lsq += y * y;
+        lsqn++;
+        lmake += (lmake_t - lmake) * 0.00002f;         /* ~1 s to a new makeup */
         tp_loop_pos = (uint32_t)ip;
         tp_loop_speed = spd;
     }
@@ -1000,6 +1012,9 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
         loop_clean();
         rpos = (float)tp_loop_pos;
         spd = 1.0f;
+        lsq = lref = 0.0f;                             /* the level measured afresh */
+        lsqn = 0;
+        lmake = lmake_t = 1.0f;
         wlast = -1;
         lsum = 0.0f;
         lcnt = 0;
@@ -1106,10 +1121,11 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
                 float ll, lrr, b;
                 loop_tick(0.5f * (l + r), c.decay, c.loop_speed, c.overdub, &ll, &lrr);
                 fz += ((tp_frozen ? 1.0f : 0.0f) - fz) * 0.0005f;   /* ~50 ms */
-                b = c.basinski * fz;           /* the balance at a constant power: one comes up as the other goes */
+                b = c.basinski * fz;           /* the balance: the loop up quickly, what's played down past the middle */
                 {
-                    float gl = fm_cosf(1.5707963f * b), gp = fm_sinf(1.5707963f * b) * 1.15f;   /* the loop a
-                                                    * shade up: the mu-law and the wear take some */
+                    float gl = b < 1.0f ? fm_exp2f(0.45f * fm_log2f(1.0f - b)) : 0.0f,   /* (1 - b)^0.45 */
+                          gp = 1.6f * fm_minf(b * 1.6f, 1.0f) * lmake;                    /* +4 dB, and the
+                                                    * makeup: the loop held at its level as it wears */
                     l = l * gl + ll * gp;
                     r = r * gl + lrr * gp;
                 }

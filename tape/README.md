@@ -47,8 +47,10 @@ flat: amber where the oxide holds, dark where it has gone.
 **Ambience.** Nature that plays by itself, through the room and the tape: a stream (water and drops), rain (a soft
 wide hiss and many small drops), birds (a few chirps now and then), or all of them.
 
-**Level.** BASINSKI balances the frozen loop against what's played at a constant level, each overdub's layer is
-no louder than one, and a limiter at the very end keeps the output under -2 dBFS however it all stacks up.
+**Level.** BASINSKI brings the frozen loop up quickly and what's played down past the middle: about level at 30,
+the loop ~6 dB over what's played at 60, the loop alone at 100. The loop holds the level it was frozen at as it
+wears (up to +8 dB of makeup): it falls apart in its sound, the dulling, the dropouts and the holes, not by fading.
+A limiter at the very end keeps the output under -2 dBFS however it all stacks up.
 
 **Wear.** The tape wears as it plays, and remembers: each hour of sound ages it a little more on top of AGE, up to
 +40 after ten hours, most of it early. It is written to the flash every ten minutes of play.
