@@ -143,7 +143,7 @@ key 16 up
 wait 10000
 expect passes >0
 # DECAY up: it disintegrates
-tap SEQ
+tap SEL
 turn K3 30
 wait 60000
 wavstop
@@ -265,13 +265,13 @@ key 7 down
 key 11 down
 key 14 down
 wait 1000
-turn SELECT -40
+turn SELECT -8
 wait 1500
 expect filter -40
-turn SELECT 70
+turn SELECT 14
 wait 1500
 expect filter 30
-turn SELECT -30
+turn SELECT -6
 wait 500
 expect filter 0
 key 7 up

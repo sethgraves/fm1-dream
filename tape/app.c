@@ -11,7 +11,7 @@
  *               held, what is played goes onto the loop while it's held (sound on sound)
  *   SELECT      FILTER: the middle open; down a low-pass closing, up a high-pass rising
  *   the pages, each on its button (lit): LFO TAPE (AGE, WOW, FLUTTER, DRIVE), FX ECHO (ECHO, TIME, FEEDBACK,
- *               SPACE), SEQ LOOP (BASINSKI, LENGTH, DECAY, SPEED), ENV SETUP (ATTACK, RELEASE, TAPE END, TUNE),
+ *               SPACE), SEL LOOP (BASINSKI, LENGTH, DECAY, SPEED), ENV SETUP (ATTACK, RELEASE, TAPE END, TUNE),
  *               GLO AMBIENCE (NATURE, TYPE: STREAM RAIN BIRDS ALL, MOTOR: the vibes' motor, OFF or its speed)
  *   OCT- OCT+   the keys an octave down or up (-2 .. +2)
  *   HOME        shows the CPU (now / its peak); held 2 s, the tape's wear back to new
@@ -38,8 +38,9 @@ static const int8_t PAGE_K[NPAGES][4] = {{K_AGE, K_WOW, K_FLUTTER, K_DRIVE},
                                          {K_ATTACK, K_RELEASE, K_TAPEEND, K_TUNE},
                                          {K_NATURE, K_NTYPE, K_MOTOR, -1}};
 static const char *const PAGE_NAME[NPAGES] = {"TAPE", "ECHO", "LOOP", "SETUP", "AMBIENCE"};
-/* each page's button: LFO the tape's wobbles, FX the echo, SEQ the loop, ENV the envelope, GLO the ambience */
-static const uint8_t PAGE_BTN[NPAGES] = {B_LFO, B_FX, B_SEQ, B_ENV, B_GLO};
+/* each page's button, the top row: LFO the tape's wobbles, FX the echo, SEL the loop, ENV the envelope, GLO the
+ * ambience */
+static const uint8_t PAGE_BTN[NPAGES] = {B_LFO, B_FX, B_SEL, B_ENV, B_GLO};
 static const char *const NTYPE_NAME[TP_NNATURE] = {"STREAM", "RAIN", "BIRDS", "ALL"};
 static const int8_t K_DEF[NK] = {30, 50, 50, 40, 30, 40, 40, 40, 60, 8, 40, 50, 50, 0, 32, SPEED_1X, 0, TP_ALL, 60, 0};
 static const char *const KNOB_NAME[NK] = {"AGE", "WOW", "FLUTTER", "DRIVE", "ECHO", "TIME", "FEEDBACK", "SPACE",
@@ -54,7 +55,7 @@ static int32_t k_hi(int k)
 }
 static int32_t k_step(int k)
 {
-    return k == K_LENGTH || k == K_TAPEEND || k == K_TUNE || k == K_SPEED || k == K_NTYPE || k == K_FILTER ? 1 : 2;
+    return k == K_FILTER ? 5 : k == K_LENGTH || k == K_TAPEEND || k == K_TUNE || k == K_SPEED || k == K_NTYPE ? 1 : 2;
 }
 
 /* SPEED's step as a speed: backwards negative */
@@ -420,7 +421,7 @@ static void input(void)
             continue;
         if (k == B_PLAY) {
             hold_press();
-        } else if (k == B_LFO || k == B_FX || k == B_SEQ || k == B_ENV || k == B_GLO) {   /* a page */
+        } else if (k == B_LFO || k == B_FX || k == B_SEL || k == B_ENV || k == B_GLO) {   /* a page */
             uint32_t p;
             for (p = 0; p < NPAGES; p++)
                 if (PAGE_BTN[p] == k)

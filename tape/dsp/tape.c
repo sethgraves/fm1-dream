@@ -747,7 +747,8 @@ static void loop_pass_sample(uint32_t i, float decay, float add, int overdub)
         keep = 0.0f;                                           /* and gone */
     x = lgen * keep + rnds() * 0.0005f * (0.3f + decay);      /* the pass writes its own hiss */
     if (overdub)
-        x = x * 0.85f + add * 0.8f;                            /* sound on sound: the old under the new */
+        x = x * 0.72f + add * 0.7f;                            /* sound on sound: the old under the new, a layer
+                                                                * no louder than one */
     loop[i] = ulaw_enc(x);
 }
 
@@ -935,7 +936,8 @@ static inline float svf(int ch, float x, float g, float k, float d, int hp)
 }
 
 /* ------------------------------------------------------------------ render --- */
-static float gain_now, fz;              /* fz: the loop heard, 0..1, gliding with FREEZE */
+static float gain_now, fz, lim_env;
+#define LIM_T 0.8f                      /* the limiter's ceiling: -2 dBFS */              /* fz: the loop heard, 0..1, gliding with FREEZE */
 
 void tp_init(void)
 {
@@ -1104,9 +1106,13 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
                 float ll, lrr, b;
                 loop_tick(0.5f * (l + r), c.decay, c.loop_speed, c.overdub, &ll, &lrr);
                 fz += ((tp_frozen ? 1.0f : 0.0f) - fz) * 0.0005f;   /* ~50 ms */
-                b = c.basinski * fz;
-                l = l * (1.0f - b) + ll * b * 1.6f;   /* the loop a shade up: the mu-law and the wear take some */
-                r = r * (1.0f - b) + lrr * b * 1.6f;
+                b = c.basinski * fz;           /* the balance at a constant power: one comes up as the other goes */
+                {
+                    float gl = fm_cosf(1.5707963f * b), gp = fm_sinf(1.5707963f * b) * 1.15f;   /* the loop a
+                                                    * shade up: the mu-law and the wear take some */
+                    l = l * gl + ll * gp;
+                    r = r * gl + lrr * gp;
+                }
             }
             /* the filter */
             if (f_on) {
@@ -1209,6 +1215,17 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
             gain_now += (gain - gain_now) * 0.004f;
             l *= gain_now;
             r *= gain_now;
+            /* the limiter: nothing past LIM_T at the output, however it stacks up (the loop, HOLD, the echo's
+             * repeats, MASTER up): its level follows a peak at once and lets go over ~250 ms */
+            {
+                float a = fm_maxf(fm_fabsf(l), fm_fabsf(r));
+                lim_env = a > lim_env ? a : lim_env + (a - lim_env) * 0.00009f;
+                if (lim_env > LIM_T) {
+                    float g = LIM_T / lim_env;
+                    l *= g;
+                    r *= g;
+                }
+            }
             vs[0] += l * l;
             vs[1] += r * r;
             if (fm_fabsf(l) > pk)

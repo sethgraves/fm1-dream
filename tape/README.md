@@ -35,10 +35,10 @@ flat: amber where the oxide holds, dark where it has gone.
 | PLAY | HOLD: the chord held down when you press it stays (or, with nothing held, the next chord you play), and the keys play on over it; again: it goes |
 | REC | FREEZE. Frozen: tap to let it go; hold to play onto the loop (sound on sound) |
 | OCT- / OCT+ | The keys down or up an octave (-2 to +2) |
-| SELECT | FILTER: the middle open; down a low-pass closing (to ~150 Hz), up a high-pass rising (to ~5 kHz), a little resonance. On the voices and the frozen loop, before the echo and the tape |
+| SELECT | FILTER, ten steps each way: the middle open; down a low-pass closing (to ~150 Hz), up a high-pass rising (to ~5 kHz), a little resonance. On the voices and the frozen loop, before the echo and the tape |
 | LFO: page TAPE | AGE, WOW, FLUTTER, DRIVE (WOW and FLUTTER: the tape's own at 50) |
 | FX: page ECHO | ECHO (level), TIME (50 to 1100 ms), FEEDBACK, SPACE (the room) |
-| SEQ: page LOOP | BASINSKI, LENGTH (2 to 12 s), DECAY, SPEED (REV 1X .. REV 1/4, 1/4 .. 1X .. 2X, a semitone a step) |
+| SEL: page LOOP | BASINSKI, LENGTH (2 to 12 s), DECAY, SPEED (REV 1X .. REV 1/4, 1/4 .. 1X .. 2X, a semitone a step) |
 | ENV: page SETUP | ATTACK, RELEASE (the patch's own at 50), TAPE END (OFF or 8 S), TUNE (A = 415 to 446 Hz, 432 by default) |
 | GLO: page AMBIENCE | NATURE (level), TYPE (STREAM, RAIN, BIRDS, ALL), MOTOR (the vibes' motor: OFF, or 1 to 8 Hz) |
 | HOME | Shows the CPU (now / its peak); held 2 s, the tape's wear back to new |
@@ -46,6 +46,9 @@ flat: amber where the oxide holds, dark where it has gone.
 
 **Ambience.** Nature that plays by itself, through the room and the tape: a stream (water and drops), rain (a soft
 wide hiss and many small drops), birds (a few chirps now and then), or all of them.
+
+**Level.** BASINSKI balances the frozen loop against what's played at a constant level, each overdub's layer is
+no louder than one, and a limiter at the very end keeps the output under -2 dBFS however it all stacks up.
 
 **Wear.** The tape wears as it plays, and remembers: each hour of sound ages it a little more on top of AGE, up to
 +40 after ten hours, most of it early. It is written to the flash every ten minutes of play.
