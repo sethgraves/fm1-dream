@@ -794,12 +794,45 @@ static void loop_pass_sample(uint32_t i, float decay, float add, int overdub)
 /* one sample of the machine in; the loop's playback out (left, and the right a little later). Not frozen: it records
  * (the playback is what it records, LENGTH ago). Frozen: the head moves at the loop's speed, gliding (a reel's
  * weight), forwards or back; each sample it passes wears, and takes what is played if overdubbing. */
+/* The loop's band at its speed: a steep low-pass (4th-order Butterworth, two TPT stages) ahead of the record head
+ * and after the play head, at ~0.84 of the loop's Nyquist at the tape's speed. Slowed, the tape takes in and gives
+ * back less: duller, as a tape is, and not the grit of what's too high folding down (or the steps of the playback) */
+typedef struct { float s1[2], s2[2]; } bw4_t;
+static bw4_t aa_rec, aa_play;
+static float aa_g = -1.0f, aa_d0, aa_d1, aa_at = -1.0f;
+static inline float bw4(bw4_t *f, float x)
+{
+    static const float K[2] = {0.76537f, 1.84776f};   /* 1/Q of the two stages */
+    int i;
+    for (i = 0; i < 2; i++) {
+        float d = i ? aa_d1 : aa_d0, hp = (x - (K[i] + aa_g) * f->s1[i] - f->s2[i]) * d, bp = aa_g * hp + f->s1[i],
+              lp = aa_g * bp + f->s2[i];
+        f->s1[i] = aa_g * hp + bp;
+        f->s2[i] = aa_g * bp + lp;
+        x = lp;
+    }
+    return x;
+}
+static void aa_set(float speed)          /* the cutoff for the tape's speed (recomputed only as it moves) */
+{
+    float a = fm_fabsf(speed);
+    if (fm_fabsf(a - aa_at) > 0.003f * aa_at || aa_g < 0.0f) {
+        float hz = fm_clampf(0.42f * (float)TP_SR / (float)TP_LOOP_DIV * a, 200.0f, 18000.0f),
+              w = 3.1415927f * hz / (float)TP_SR;
+        aa_at = a;
+        aa_g = fm_sinf(w) / fm_cosf(w);
+        aa_d0 = 1.0f / (1.0f + 0.76537f * aa_g + aa_g * aa_g);
+        aa_d1 = 1.0f / (1.0f + 1.84776f * aa_g + aa_g * aa_g);
+    }
+}
+
 static inline void loop_tick(float in, float decay, float speed, int overdub, float *ol, float *or_)
 {
     float t, y;
     uint32_t len = tp_loop_len;
     if (!tp_frozen) {
-        lacc += in;
+        aa_set(1.0f);
+        lacc += bw4(&aa_rec, in);
         if (++lsub >= TP_LOOP_DIV) {
             uint32_t pos = tp_loop_pos;
             float x = ulaw_dec[loop[pos]];
@@ -820,7 +853,8 @@ static inline void loop_tick(float in, float decay, float speed, int overdub, fl
         uint32_t i1;
         float a, b;
         spd += (speed - spd) * 0.00004f;               /* ~0.6 s: the reel's weight */
-        lsum += in;
+        aa_set(spd);
+        lsum += bw4(&aa_rec, in);
         lcnt++;
         rpos += spd * (1.0f / (float)TP_LOOP_DIV);
         if (rpos >= (float)len || rpos < 0.0f) {       /* round again, forwards or back: a pass */
@@ -850,7 +884,7 @@ static inline void loop_tick(float in, float decay, float speed, int overdub, fl
         i1 = (uint32_t)ip + 1u >= len ? 0u : (uint32_t)ip + 1u;
         a = ulaw_dec[loop[ip]] - lnew_add;            /* the old layers only, under what's being added */
         b = ulaw_dec[loop[i1]] - (spd < 0.0f ? lnew_prev : 0.0f);
-        y = a + (b - a) * (rpos - (float)ip);
+        y = bw4(&aa_play, a + (b - a) * (rpos - (float)ip));
         lsq += y * y;
         lsqn++;
         lmake += (lmake_t - lmake) * 0.00002f;         /* ~1 s to a new makeup */
