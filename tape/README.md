@@ -8,9 +8,10 @@ vibrato), M-STRINGS (a bowed section of three saws), M-CHOIR (an "aah" through a
 its own strip of tape: it comes up to speed a little flat, wobbles on its own, and with TAPE END on runs out after
 eight seconds, as a Mellotron's does. Two synths on the same tape, PAD (warm detuned saws) and BELL (soft FM), and
 VIBES: a vibraphone's bar (its first, fourth and tenth partials, the mallet in the upper two), its motor turning.
-And SYN-FLUTE, a physical model after Perry Cook's: a jet of breath across an edge driving a bore, the breath's noise
-inside the model, a vibrato in the breath, in tune to a few cents from C3 to A6 (notes beyond fold in by octaves).
-Eight notes at once.
+And beyond the Mellotron: KALIMBA (a plucked tine, its bright overtone, the thumb's click), E-PIANO (soft FM and a
+tine's bark), GLASS (two pure tones a hair apart, shimmering, the bow's noise), ENSEMBLE (a string machine, its saws
+drifting against each other) and BREATH (noise tuned to the note and its octave). The struck ones, held on HOLD,
+settle and sing on. Eight notes at once.
 
 **The tape.** A tape echo (its own loop of tape: the repeats darker each time round, the pitch bending when TIME
 moves), a room, then the deck: saturation and head bump on the way in; wow, flutter, motor drag and head
@@ -23,17 +24,18 @@ it was already coming off, until only hiss and fragments are left (after William
 Loops*). It plays back into the echo, the room and the tape along with what you play now, so every knob still works
 on it; LEVEL is its volume, and BASINSKI how fast it comes apart. SPEED slides the frozen loop like a reel slowed by hand, gliding
 there: half speed an octave down and twice as long, a quarter, double, and backwards; each new freeze starts as
-played. Hold REC while it's frozen and what you play goes onto the loop, sound on sound, under the old, each layer
-wearing from the time it goes on. A tap on REC lets it go. The gauge under the tape is the loop laid
+played. Tap REC while it's frozen and what you play goes onto the loop for one pass round, sound on sound, under the
+old, each layer wearing from the time it goes on (REC blinks; a tap again stops it sooner). You hear what you play once,
+as you play it; the new layer comes back on the next pass. Hold REC a second and the loop's let go. The gauge under the tape is the loop laid
 flat: amber where the oxide holds, dark where it has gone.
 
 | Control | What it does |
 | --- | --- |
 | Keys | Play (F3 to G5); MIDI notes in from USB and the TRS jack too |
-| PRESET | The patch: M-FLUTE, M-STRINGS, M-CHOIR, PAD, BELL, VIBES, SYN-FLUTE |
+| PRESET | The patch: M-FLUTE, M-STRINGS, M-CHOIR, PAD, BELL, VIBES, KALIMBA, E-PIANO, GLASS, ENSEMBLE, BREATH |
 | ALGORITHM | The tape: CASSETTE, MICROCASSETTE, VHS, REEL TO REEL |
 | PLAY | HOLD: the chord held down when you press it stays (or, with nothing held, the next chord you play: it's set the moment you lift a finger), and the keys play on over it; held BELL and VIBES settle and sing on; again: it goes |
-| REC | FREEZE. Frozen: tap to let it go; hold to play onto the loop (sound on sound) |
+| REC | FREEZE. Frozen: tap to lay a layer, one pass (tap again to stop sooner); hold a second to let the loop go |
 | OCT- / OCT+ | The keys down or up an octave (-2 to +2) |
 | SELECT | FILTER, ten steps each way: the middle open; down a low-pass closing (to ~150 Hz), up a high-pass rising (to ~5 kHz), a little resonance. On what you play (the held chord too), before the loop records it: the moves go onto the loop with each layer, and the layers already on it keep theirs. Then the echo and the room |
 | LFO: page TAPE | AGE, WOW, FLUTTER, DRIVE (WOW and FLUTTER: the tape's own at 50) |
@@ -65,10 +67,11 @@ A limiter at the very end keeps the output under -2 dBFS however it all stacks u
 At most about two thirds of the FM-1's audio time (eight choir notes with everything up), measured against the
 device's own readings of an earlier build.
 
-**The screen.** The tape in use, as itself: a cassette, a microcassette, a VHS tape or two open reels, turning at
+**The screen.** A cassette deck's face. The tape in use, as itself, behind the door's window: a cassette, a microcassette, a VHS tape or two open reels, turning at
 the tape's speed (the frozen loop's, while it's frozen), the patch's name on its label. The label yellows and the
-shell scuffs as the tape ages (AGE and its wear). Under it the loop laid flat; below, two VU meters (0 VU is
--12 dBFS RMS), the light on past +1.
+shell scuffs as the tape ages (AGE and its wear). Under it the loop laid flat; below, a VU meter (0 VU is
+-12 dBFS RMS, the light on past +1), a counter of the frozen loop's passes, and three lamps: REC (a layer going on),
+LOOP (frozen) and HOLD.
 
 ## Build
 

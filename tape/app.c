@@ -7,8 +7,9 @@
  *   ALGORITHM   the tape: CASSETTE, MICROCASSETTE, VHS, REEL TO REEL
  *   PLAY        HOLD: the chord held down when it's pressed stays (or, nothing held, the next one played), and
  *               the keys play on over it; again: it goes
- *   REC         FREEZE: the loop holds what was just played and plays it, wearing. Frozen: a tap lets it go;
- *               held, what is played goes onto the loop while it's held (sound on sound)
+ *   REC         FREEZE: the loop holds what was just played and plays it, wearing. Frozen: a tap lays a layer,
+ *               what's played going onto the loop for one pass round (REC blinking; a tap again stops it sooner);
+ *               held a second, the loop's let go
  *   SELECT      FILTER: the middle open; down a low-pass closing, up a high-pass rising
  *               (on what's played, before the loop: its moves are recorded with each layer)
  *   the pages, each on its button (lit): LFO TAPE (AGE, WOW, FLUTTER, DRIVE), FX ECHO (ECHO, TIME, FEEDBACK,
@@ -167,7 +168,6 @@ static struct {
     uint32_t btn, keys;
     uint32_t home_t;
     uint32_t rec_t;                      /* REC went down while frozen (0: not) */
-    uint8_t rec_said;
     uint32_t sec_t;
     uint32_t cpu_peak;
     uint8_t page, redraw;
@@ -421,10 +421,17 @@ static void input(void)
                 engine_push();
                 tp_cfg.freeze = 1;
                 app_say("FROZEN", "");
-            } else {                         /* frozen: overdub from now; let go soon and it was a tap */
+            } else {                         /* frozen: a layer, one pass round and it stops itself (a tap
+                                              * again stops it sooner); held a second: the loop let go */
                 ui.rec_t = now | 1u;
-                ui.rec_said = 0;
-                tp_cfg.overdub = 1;
+                if (tp_cfg.overdub) {
+                    tp_cfg.overdub = 0;
+                    app_say("LAYER", "STOPPED");
+                } else {
+                    tp_dub_left = (float)tp_loop_len;
+                    tp_cfg.overdub = 1;
+                    app_say("LAYER", "ONE PASS");
+                }
             }
         } else if (k == B_OCTDN || k == B_OCTUP) {
             int32_t o = clamp((int32_t)set.oct + (k == B_OCTUP ? 1 : -1), -2, 2);
@@ -449,15 +456,16 @@ static void input(void)
         }
     }
     if (ui.rec_t && !(btn & (1u << B_REC))) {
-        tp_cfg.overdub = 0;
-        if (now - ui.rec_t < 400u) {         /* a tap: let the loop go */
-            tp_cfg.freeze = 0;
-            app_say("FREEZE", "OFF");
-        }
         ui.rec_t = 0;
-    } else if (ui.rec_t && now - ui.rec_t >= 400u && !ui.rec_said) {
-        ui.rec_said = 1;
-        app_say("SOUND ON SOUND", "");
+    } else if (ui.rec_t && now - ui.rec_t >= 1000u) {   /* held: the loop let go */
+        ui.rec_t = 0;
+        tp_cfg.overdub = 0;
+        tp_cfg.freeze = 0;
+        app_say("LOOP", "LET GO");
+    }
+    if (tp_cfg.overdub && tp_dub_left <= 0.0f) {   /* the pass is done: the layer's down */
+        tp_cfg.overdub = 0;
+        app_say("LAYER", "DOWN");
     }
     if (ui.home_t && !(btn & (1u << B_HOME)))
         ui.home_t = 0;
@@ -504,7 +512,7 @@ static void input(void)
             if (m >= 0 && m < 128 && ui.sounding[m])
                 lit |= 1u << i;
         }
-        plat_leds((ui.hold ? 1u << B_PLAY : 0u) | (tp_cfg.freeze ? 1u << B_REC : 0u)
+        plat_leds((ui.hold ? 1u << B_PLAY : 0u) | (tp_cfg.freeze && !(tp_cfg.overdub && (plat_ms() & 256u)) ? 1u << B_REC : 0u)
                       | (1u << PAGE_BTN[ui.page]),
                   lit);
     }
@@ -559,6 +567,8 @@ static void speak(void)
 #define OXIDE RGB(96, 62, 40)
 #define OXIDE_DK RGB(58, 38, 26)
 #define HUB RGB(232, 228, 218)
+#define FACE RGB(46, 40, 36)             /* the deck's faceplate */
+#define CHROME RGB(150, 140, 124)
 static const uint16_t TPAL[5] = {RGB(58, 48, 42), RGB(122, 106, 90), RGB(176, 160, 138), ORANGE, INK};
 
 static uint16_t mix(uint16_t a, uint16_t b, float t)    /* between two colours, 0..1 */
@@ -776,7 +786,7 @@ static void draw(void)
     uint32_t now = plat_ms();
     float age = tp_cfg.age;
 
-    cv_begin(240, 26, BG);
+    cv_begin(240, 26, FACE);
     if (now < ui.msg_until) {
         x = cv_text(8, 4, &FONT_B, ui.msg[0], INK);
         cv_text(x + 8, 4, &FONT_B, ui.msg[1], ORANGE);
@@ -796,31 +806,52 @@ static void draw(void)
             text_cat(t, n);
             text_cat(t, "  ");
         }
-        if (ui.hold)
-            text_cat(t, ui.hold == 1 ? "HOLD...  " : "HOLD  ");
-        if (tp_frozen) {
-            text_cat(t, tp_cfg.overdub ? "OVERDUB " : "FROZEN ");
-            int_text((int32_t)tp_passes, n);
-            text_cat(t, n);
-        } else if (!t[0]) {
+        if (!t[0])                       /* (the loop, the layer and HOLD are on the deck's lamps) */
             text_cat(t, TP_TYPE_NAME[set.type]);
-        }
-        cv_text(232 - text_w(&FONT_XS, t), 8, &FONT_XS, t, tp_frozen ? ORANGE : C_GRAY);
+        cv_text(232 - text_w(&FONT_XS, t), 8, &FONT_XS, t, C_GRAY);
     }
     cv_blit(0, 0);
 
-    cv_begin(240, 104, BG);
+    cv_begin(240, 104, FACE);            /* the cassette door: the tape in its window, a chrome bezel round it */
+    cv_rect(5, 0, 230, 103, CHROME);
+    cv_rect(6, 1, 228, 101, mix(FACE, BG, 0.6f));
+    cv_rect(7, 2, 226, 99, BG);
     shell(age);
-    gauge(12, 94, 216, 6);
+    gauge(14, 93, 212, 5);
     cv_blit(0, 26);
 
-    cv_begin(240, 58, BG);
-    vu(6, 4, 112, 50, tp_vu[0], "L");
-    vu(122, 4, 112, 50, tp_vu[1], "R");
+    cv_begin(240, 58, FACE);
+    {                                    /* one VU (the two sides together), the pass counter, the lamps */
+        float m = fm_sqrtf(0.5f * (tp_vu[0] * tp_vu[0] + tp_vu[1] * tp_vu[1]));
+        static const char *const LAMP[3] = {"REC", "LOOP", "HOLD"};
+        uint16_t on[3] = {RGB(236, 64, 44), ORANGE, RGB(240, 196, 90)};
+        int lit[3];
+        uint32_t pass = tp_frozen ? tp_passes % 1000u : 0u;
+        vu(6, 3, 114, 52, m, "");
+        cv_text(130, 3, &FONT_XS, "PASS", C_GRAY);
+        for (i = 0; i < 3; i++) {        /* the counter: three wheels, white on black */
+            char d[2];
+            uint32_t q = i == 0 ? pass / 100u : i == 1 ? (pass / 10u) % 10u : pass % 10u;
+            int32_t cx = 170 + i * 20;
+            d[0] = (char)('0' + q);
+            d[1] = 0;
+            cv_rect(cx, 2, 18, 24, RGB(12, 10, 9));
+            cv_rect(cx, 13, 18, 1, RGB(34, 30, 28));
+            cv_text(cx + 9 - text_w(&FONT_B, d) / 2, 6, &FONT_B, d, INK);
+        }
+        lit[0] = tp_cfg.overdub && (now & 256u);
+        lit[1] = tp_frozen;
+        lit[2] = ui.hold != 0;
+        for (i = 0; i < 3; i++) {
+            int32_t lx = 128 + i * 35;
+            disc(lx + 3, 43, 3, lit[i] ? on[i] : RGB(66, 56, 50));
+            cv_text(lx + 9, 37, &FONT_XS, LAMP[i], lit[i] ? INK : C_GRAY);
+        }
+    }
     cv_blit(0, 130);
 
-    cv_begin(240, 52, BG);
-    cv_rect(0, 0, 240, 1, C_LINE);
+    cv_begin(240, 52, FACE);
+    cv_rect(0, 0, 240, 1, mix(FACE, BG, 0.6f));
     for (i = 0; i < 4; i++) {
         int k = PAGE_K[ui.page][i];
         x = 6 + i * 56;

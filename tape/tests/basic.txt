@@ -81,7 +81,7 @@ wait 2500
 wavstop
 turn PRESET 1
 expect patch 6
-wav pflute.wav
+wav kalimba.wav
 key 7 down
 key 11 down
 key 14 down
@@ -91,8 +91,58 @@ key 11 up
 key 14 up
 wait 1500
 wavstop
+turn PRESET 1
+expect patch 7
+wav epiano.wav
+key 7 down
+key 11 down
+key 14 down
+wait 3500
+key 7 up
+key 11 up
+key 14 up
+wait 1500
+wavstop
+turn PRESET 1
+expect patch 8
+wav glass.wav
+key 7 down
+key 11 down
+key 14 down
+wait 3500
+key 7 up
+key 11 up
+key 14 up
+wait 1500
+wavstop
+turn PRESET 1
+expect patch 9
+wav ensemble.wav
+key 7 down
+key 11 down
+key 14 down
+wait 3500
+key 7 up
+key 11 up
+key 14 up
+wait 1500
+wavstop
+turn PRESET 1
+expect patch 10
+wav breath.wav
+key 7 down
+key 11 down
+key 14 down
+wait 3500
+key 7 up
+key 11 up
+key 14 up
+wait 1500
+wavstop
+turn PRESET 1
+expect patch 10
 # HOLD, nothing held: the next chord played stays, and the keys play on over it
-turn PRESET -5
+turn PRESET -9
 expect patch 1
 tap PLAY
 expect hold 1
@@ -199,19 +249,29 @@ shot reverse.png
 wav reverse.wav
 wait 6000
 wavstop
-# sound on sound: REC held while frozen, a note goes onto the loop; let go, still frozen
-press REC
-key 16 down
-wait 2500
+# sound on sound: a tap while frozen lays a layer, one pass; a tap again stops it sooner
+tap REC
+wait 50
 expect overdub 1
+key 16 down
+wait 1500
 key 16 up
-wait 500
-release REC
+shot layer.png
+tap REC
 wait 50
 expect overdub 0
 expect frozen 1
-# a tap lets it go; a new freeze starts at 1X
 tap REC
+wait 50
+expect overdub 1
+tapkey 19
+wait 16000
+expect overdub 0
+expect frozen 1
+# held a second: the loop let go; a new freeze starts at 1X
+press REC
+wait 1200
+release REC
 wait 100
 expect frozen 0
 tap REC
@@ -219,7 +279,9 @@ wait 100
 expect frozen 1
 expect speed_k 49
 expect speed_pct 100
-tap REC
+press REC
+wait 1200
+release REC
 wait 100
 expect frozen 0
 expect damage 0

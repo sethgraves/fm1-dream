@@ -28,11 +28,12 @@
 #define TP_SR 44100.0f
 
 enum { TP_CASSETTE, TP_MICRO, TP_VHS, TP_REEL, TP_NTYPES };
-enum { TP_FLUTE, TP_STRINGS, TP_CHOIR, TP_PAD, TP_BELL, TP_VIBES, TP_PFLUTE, TP_NPATCH };
+enum { TP_FLUTE, TP_STRINGS, TP_CHOIR, TP_PAD, TP_BELL, TP_VIBES, TP_KALIMBA, TP_EPIANO, TP_GLASS, TP_STRMACH,
+       TP_BREATH, TP_NPATCH };
 
 typedef struct {
     uint8_t type;                      /* TP_CASSETTE .. TP_REEL */
-    uint8_t patch;                     /* for the next notes: TP_FLUTE .. TP_PFLUTE */
+    uint8_t patch;                     /* for the next notes: TP_FLUTE .. TP_BREATH */
     uint8_t freeze;                    /* 1: the loop holds what was just played and plays it, wearing */
     uint8_t tape_end;                  /* 1: the Mellotron patches run out after eight seconds */
     float age;                         /* 0 new .. 1 ruined: AGE and the tape's own wear together */
@@ -77,6 +78,7 @@ void tp_all_off(void);
 float tp_loop_max(void);               /* seconds: the whole loop */
 extern uint8_t tp_damage[TP_NCELL];    /* each cell's damage, 0..255: it only grows, while frozen */
 extern volatile uint32_t tp_loop_pos;  /* the head, bytes */
+extern volatile float tp_dub_left;       /* overdubbing: the loop still to go round (set it to tp_loop_len to start a pass) */
 extern volatile uint32_t tp_loop_len;  /* the loop in use, bytes */
 extern volatile uint32_t tp_passes;    /* times round since FREEZE */
 extern volatile uint8_t tp_frozen;     /* the render's FREEZE */

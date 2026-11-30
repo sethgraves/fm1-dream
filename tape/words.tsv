@@ -43,7 +43,14 @@ VIBES	vibes
 REV	reverse
 SOUND ON SOUND	sound on sound
 OVERDUB	overdub
-SYN-FLUTE	synth flute
+KALIMBA	kalimba
+E-PIANO	electric piano
+GLASS	glass
+ENSEMBLE	ensemble
+BREATH	breath
+LAYER	layer
+ONE PASS	one pass
+LET GO	let go
 MELLO	mello
 C-60	C sixty
 MC-30	M C thirty
@@ -63,3 +70,5 @@ ALL	all
 OPEN	open
 LP	low pass
 HP	high pass
+STOPPED	stopped
+DOWN	down
