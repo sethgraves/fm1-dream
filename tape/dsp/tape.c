@@ -742,6 +742,8 @@ static void loop_wear(float decay, uint32_t ncell)
 
 /* a frozen loop's sample, as the head passes it: worn a little more (and, overdubbing, what was played since
  * the last one added) */
+static float lnew_add, lnew_prev;      /* overdubbing: what the last two samples written took, so the playback
+                                        * leaves it out until the next pass (heard once, as played, not twice) */
 static void loop_pass_sample(uint32_t i, float decay, float add, int overdub)
 {
     float x = ulaw_dec[loop[i]], d = (float)tp_damage[i / TP_CELL] * (1.0f / 255.0f), keep;
@@ -751,8 +753,10 @@ static void loop_pass_sample(uint32_t i, float decay, float add, int overdub)
     if (d > 0.55f && (rnd() & 255u) < (uint32_t)(d * 70.0f))
         keep = 0.0f;                                           /* and gone */
     x = lgen * keep + rnds() * 0.0005f * (0.3f + decay);      /* the pass writes its own hiss */
+    lnew_prev = lnew_add;
+    lnew_add = overdub ? add * 0.85f : 0.0f;
     if (overdub)
-        x = x * 0.85f + add * 0.85f;                           /* sound on sound: the new as played, the old a
+        x = x * 0.85f + lnew_add;                              /* sound on sound: the new as played, the old a
                                                                 * little under it */
     loop[i] = ulaw_enc(x);
 }
@@ -814,8 +818,8 @@ static inline void loop_tick(float in, float decay, float speed, int overdub, fl
             lcnt = 0;
         }
         i1 = (uint32_t)ip + 1u >= len ? 0u : (uint32_t)ip + 1u;
-        a = ulaw_dec[loop[ip]];
-        b = ulaw_dec[loop[i1]];
+        a = ulaw_dec[loop[ip]] - lnew_add;            /* the old layers only, under what's being added */
+        b = ulaw_dec[loop[i1]] - (spd < 0.0f ? lnew_prev : 0.0f);
         y = a + (b - a) * (rpos - (float)ip);
         lsq += y * y;
         lsqn++;
