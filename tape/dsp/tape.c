@@ -941,8 +941,9 @@ static inline void nature_tick(float lvl, int type, float *l, float *r)
 /* ------------------------------------------------------------------ filter --- */
 /* one knob: down from the middle a low-pass closing (to ~150 Hz), up a high-pass rising (to ~5 kHz); a state-variable
  * filter (Zavalishin's, trapezoidal), a little resonance */
-static float fs1[2], fs2[2], fcut = 18000.0f;
+static float fs1[4], fs2[4], flc = 19000.0f, fhc = 10.0f, flg, fhg;   /* the states: 0, 1 the low-pass, 2, 3 the high-pass */
 
+static float tanw(float hz) { float w = 3.1415927f * fm_minf(hz, 19000.0f) / TP_SR; return fm_sinf(w) / fm_cosf(w); }
 static inline float svf(int ch, float x, float g, float k, float d, int hp)
 {
     float h = (x - (k + g) * fs1[ch] - fs2[ch]) * d, v1 = g * h, b = v1 + fs1[ch], v2, lo;
@@ -989,8 +990,7 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
     uint32_t i, k;
     float dt = (float)n / TP_SR, fb = 0.70f + 0.24f * c.space, wet = c.space * 0.55f,
           damp = onepole(lerp(5500.0f, 3200.0f, c.space)), pk = 0.0f;
-    float vs[2] = {0.0f, 0.0f}, f_g = 1.0f, f_k = 1.25f, f_d = 1.0f;
-    int f_hp = 0, f_on = 0;
+    float vs[2] = {0.0f, 0.0f}, f_lg, f_hg, f_dlg, f_dhg;
     float a_lp, a_lpd, a_hp, a_az, a_hiss, sat_norm, ka[TP_NPATCH], kr[TP_NPATCH], a_str, a_pad, a_etone, wob_e;
     int nv = 0;
 
@@ -1064,19 +1064,24 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
             nv++;
         }
     tp_voices = (uint8_t)nv;
-    /* the filter: its cutoff glides (no steps heard as the knob turns); open in the middle: bypassed */
+    /* the filter: a low-pass and a high-pass, both always running (nothing switched in or out, so no clicks).
+     * Down: the low-pass closes, the high-pass out of the way at 10 Hz; up: the high-pass rises, the low-pass open.
+     * The cutoffs glide, and each sample's a step of the way between blocks */
     {
-        float f = c.filter, target = f < 0.0f ? 18000.0f * fm_powf(150.0f / 18000.0f, -f)
-                                              : 20.0f * fm_powf(5000.0f / 20.0f, f);
-        fcut *= fm_powf(target / fcut, 0.25f);
-        f_hp = f > 0.0f;
-        f_on = fm_fabsf(f) > 0.005f;
-        {
-            float w = 3.1415927f * fm_minf(fcut, 19000.0f) / TP_SR;
-            f_g = fm_sinf(w) / fm_cosf(w);   /* tan */
-            f_k = 1.25f;                     /* 1/Q: a little resonance */
-            f_d = 1.0f / (1.0f + f_k * f_g + f_g * f_g);
+        float f = c.filter, lt = f < 0.0f ? 19000.0f * fm_powf(150.0f / 19000.0f, -f) : 19000.0f,
+              ht = f > 0.0f ? 10.0f * fm_powf(5000.0f / 10.0f, f) : 10.0f, inv = 1.0f / (float)n;
+        flc *= fm_powf(lt / flc, 0.25f);
+        fhc *= fm_powf(ht / fhc, 0.25f);
+        if (flg <= 0.0f) {
+            flg = tanw(flc);
+            fhg = tanw(fhc);
         }
+        f_lg = flg;
+        f_hg = fhg;
+        flg = tanw(flc);
+        fhg = tanw(fhc);
+        f_dlg = (flg - f_lg) * inv;
+        f_dhg = (fhg - f_hg) * inv;
     }
     a_str = onepole(PATCHES[TP_STRINGS].bright);
     a_pad = onepole(PATCHES[TP_PAD].bright);
@@ -1123,9 +1128,14 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
             }
             /* the filter: on what's played (the held chord too), before the loop, so its moves are recorded with
              * each layer and the layers already down keep theirs; then on into the echo and the room */
-            if (f_on) {
-                l = svf(0, l, f_g, f_k, f_d, f_hp);
-                r = svf(1, r, f_g, f_k, f_d, f_hp);
+            {
+                float dl, dh;
+                f_lg += f_dlg;
+                f_hg += f_dhg;
+                dl = 1.0f / (1.0f + 1.25f * f_lg + f_lg * f_lg);   /* 1/Q 1.25: a little resonance */
+                dh = 1.0f / (1.0f + 1.25f * f_hg + f_hg * f_hg);
+                l = svf(2, svf(0, l, f_lg, 1.25f, dl, 0), f_hg, 1.25f, dh, 1);
+                r = svf(3, svf(1, r, f_lg, 1.25f, dl, 0), f_hg, 1.25f, dh, 1);
             }
             /* the loop: it records the voices, the last LENGTH seconds; frozen, it plays them back into the echo,
              * the room and the tape with what is played now, LEVEL its volume */
