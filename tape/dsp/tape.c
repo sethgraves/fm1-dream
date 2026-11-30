@@ -11,7 +11,7 @@
 #endif
 
 volatile tp_cfg_t tp_cfg = {TP_CASSETTE, TP_FLUTE, 0, 0, 0.3f, 0.5f, 0.5f, 0.4f, 0.3f, 0.35f, 0.4f, 0.4f,
-                            0.5f, 0.4f, 8.0f, 1.0f, 0, 0.5f, 0.5f, 432.0f, 0.0f, 0.0f, TP_ALL, 5.2f};
+                            0.5f, 0.4f, 8.0f, 1.0f, 0, 0.5f, 0.5f, 432.0f, 0.0f, 0.0f, TP_ALL, 5.2f, 0, TP_ARP_UP, 1, 16.0f, 0.5f};
 volatile float tp_speed = 1.0f, tp_reel_turns, tp_drop, tp_peak, tp_vu[2];
 volatile uint32_t tp_notes, tp_drops, tp_drags;
 volatile uint8_t tp_voices;
@@ -692,7 +692,7 @@ static inline float tape_read(const int16_t *t, float d)
  * and its neighbours start to go. Each pass writes in its own hiss, and the 8-bit mu-law adds its grain. */
 uint8_t tp_damage[TP_NCELL];
 volatile uint32_t tp_loop_pos, tp_loop_len = 176400u, tp_passes;
-volatile float tp_dub_left;              /* overdubbing: how much of the loop's still to go round (its samples) */
+volatile uint8_t tp_arp_note[TP_ARP_MAX], tp_arp_n;
 volatile uint8_t tp_frozen;
 static uint8_t loop[TP_LOOP_BYTES] TP_POOL;
 static float ulaw_dec[256];
@@ -823,8 +823,6 @@ static inline void loop_tick(float in, float decay, float speed, int overdub, fl
         lsum += in;
         lcnt++;
         rpos += spd * (1.0f / (float)TP_LOOP_DIV);
-        if (overdub)
-            tp_dub_left -= fm_fabsf(spd) * (1.0f / (float)TP_LOOP_DIV);   /* one pass, then it stops by itself */
         if (rpos >= (float)len || rpos < 0.0f) {       /* round again, forwards or back: a pass */
             rpos += rpos < 0.0f ? (float)len : -(float)len;
             loop_wear(decay, (len + TP_CELL - 1u) / TP_CELL);
@@ -1016,6 +1014,90 @@ void tp_init(void)
 
 void tp_panic(void) { gain_now = 0.0f; }
 
+/* ------------------------------------------------------------ arpeggiator --- */
+/* It plays the notes given (the chord held, or on HOLD) one at a time, a step a LENGTH / steps: so a loop frozen
+ * holds a whole number of steps, and what it plays lines up with itself pass after pass. Run here, by the sample,
+ * so it never drifts against the loop. */
+static float arp_acc = 1e9f, arp_left;
+static int arp_cur = -1;
+static uint32_t arp_cnt;
+
+static void arp_step(const tp_cfg_t *c)
+{
+    uint8_t list[TP_ARP_MAX * 3];
+    int n = tp_arp_n, len = 0, i, j, o, range = c->arp_range < 1 ? 1 : c->arp_range > 3 ? 3 : c->arp_range, k;
+    if (n > TP_ARP_MAX)
+        n = TP_ARP_MAX;
+    for (o = 0; o < range; o++)          /* the notes, an octave up each time round */
+        for (i = 0; i < n; i++) {
+            int m = tp_arp_note[i] + 12 * o;
+            if (m < 128)
+                list[len++] = (uint8_t)m;
+        }
+    if (!len)
+        return;
+    if (c->arp_order != TP_ARP_PLAYED)   /* low to high */
+        for (i = 1; i < len; i++)
+            for (j = i; j > 0 && list[j - 1] > list[j]; j--) {
+                uint8_t t = list[j];
+                list[j] = list[j - 1];
+                list[j - 1] = t;
+            }
+    switch (c->arp_order) {
+    case TP_ARP_DOWN:
+        k = len - 1 - (int)(arp_cnt % (uint32_t)len);
+        break;
+    case TP_ARP_UPDOWN:                  /* up and back, the ends once */
+        if (len < 3) {
+            k = (int)(arp_cnt % (uint32_t)len);
+        } else {
+            k = (int)(arp_cnt % (uint32_t)(2 * len - 2));
+            if (k >= len)
+                k = 2 * len - 2 - k;
+        }
+        break;
+    case TP_ARP_RANDOM:                  /* any, but not the same twice running */
+        k = (int)(rndf() * (float)len);
+        if (k >= len)
+            k = len - 1;
+        if (len > 1 && list[k] == arp_cur)
+            k = (k + 1) % len;
+        break;
+    default:
+        k = (int)(arp_cnt % (uint32_t)len);
+        break;
+    }
+    arp_cnt++;
+    if (arp_cur >= 0)
+        voice_off(arp_cur);
+    arp_cur = list[k];
+    voice_on(arp_cur, 0.8f, c->patch < TP_NPATCH ? c->patch : 0, 0);
+}
+
+static void arp_tick(const tp_cfg_t *c, uint32_t n)
+{
+    float period;
+    if (!c->arp || !tp_arp_n) {          /* off, or nothing to play: what it played lets go; it starts again at once */
+        if (arp_cur >= 0)
+            voice_off(arp_cur);
+        arp_cur = -1;
+        arp_acc = 1e9f;
+        arp_cnt = 0;
+        return;
+    }
+    period = c->length * (float)TP_SR / fm_maxf(c->arp_steps, 1.0f);
+    if (arp_cur >= 0 && (arp_left -= (float)n) <= 0.0f) {   /* the gate's done */
+        voice_off(arp_cur);
+        arp_cur = -1;
+    }
+    arp_acc += (float)n;
+    if (arp_acc >= period) {
+        arp_acc = arp_acc >= 2.0f * period ? 0.0f : arp_acc - period;
+        arp_step(c);
+        arp_left = period * c->arp_gate;
+    }
+}
+
 void tp_render(int32_t *lr, uint32_t n, float gain)
 {
     const tp_cfg_t c = tp_cfg;
@@ -1045,6 +1127,7 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
             voice_off(e & 127);
         }
     }
+    arp_tick(&c, n);
     /* FREEZE: a clean tape on letting go */
     if (c.freeze && !tp_frozen) {                      /* frozen: the head from where the recording was, at 1 */
         loop_clean();
@@ -1173,7 +1256,7 @@ void tp_render(int32_t *lr, uint32_t n, float gain)
              * the room and the tape with what is played now, LEVEL its volume */
             {
                 float ll, lrr, b;
-                loop_tick(0.5f * (l + r), c.decay, c.loop_speed, c.overdub && tp_dub_left > 0.0f, &ll, &lrr);
+                loop_tick(0.5f * (l + r), c.decay, c.loop_speed, c.overdub, &ll, &lrr);
                 fz += ((tp_frozen ? 1.0f : 0.0f) - fz) * 0.0005f;   /* ~50 ms */
                 b = 2.5f * c.loop_level * fz * lmake;   /* LEVEL: the loop alone (up to +8 dB); what's played
                                                          * stays full. The makeup holds the loop as it wears */

@@ -249,29 +249,20 @@ shot reverse.png
 wav reverse.wav
 wait 6000
 wavstop
-# sound on sound: a tap while frozen lays a layer, one pass; a tap again stops it sooner
-tap REC
-wait 50
-expect overdub 1
-key 16 down
-wait 1500
-key 16 up
-shot layer.png
-tap REC
-wait 50
-expect overdub 0
-expect frozen 1
-tap REC
-wait 50
-expect overdub 1
-tapkey 19
-wait 16000
-expect overdub 0
-expect frozen 1
-# held a second: the loop let go; a new freeze starts at 1X
+# sound on sound: REC held while frozen, a note goes onto the loop; let go, still frozen
 press REC
-wait 1200
+key 16 down
+wait 2500
+expect overdub 1
+shot layer.png
+key 16 up
+wait 500
 release REC
+wait 50
+expect overdub 0
+expect frozen 1
+# a tap lets it go; a new freeze starts at 1X
+tap REC
 wait 100
 expect frozen 0
 tap REC
@@ -279,12 +270,55 @@ wait 100
 expect frozen 1
 expect speed_k 49
 expect speed_pct 100
-press REC
-wait 1200
-release REC
+tap REC
 wait 100
 expect frozen 0
 expect damage 0
+# ARP: on, its page; the keys held are what it plays, one at a time
+tap ARP
+wait 50
+expect arp 1
+expect page 5
+key 7 down
+key 11 down
+key 14 down
+wait 100
+expect arp_n 3
+wav arp.wav
+wait 3000
+expect voices <3
+shot arp.png
+key 7 up
+key 11 up
+key 14 up
+wait 2000
+expect arp_n 0
+# with HOLD's chord it plays on by itself, and the keys play over it
+tap PLAY
+key 7 down
+key 11 down
+key 14 down
+wait 100
+key 7 up
+key 11 up
+key 14 up
+wait 3000
+expect arp_n 3
+tapkey 19
+wait 100
+expect arp_n 3
+wait 3000
+wavstop
+# ARP off: HOLD's chord sounds again as a chord
+tap ARP
+wait 50
+expect arp 0
+wait 1500
+expect voices 3
+tap PLAY
+wait 2500
+expect voices 0
+tap LFO
 # the echo
 tap FX
 turn K1 20

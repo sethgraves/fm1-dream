@@ -24,9 +24,9 @@ it was already coming off, until only hiss and fragments are left (after William
 Loops*). It plays back into the echo, the room and the tape along with what you play now, so every knob still works
 on it; LEVEL is its volume, and BASINSKI how fast it comes apart. SPEED slides the frozen loop like a reel slowed by hand, gliding
 there: half speed an octave down and twice as long, a quarter, double, and backwards; each new freeze starts as
-played. Tap REC while it's frozen and what you play goes onto the loop for one pass round, sound on sound, under the
-old, each layer wearing from the time it goes on (REC blinks; a tap again stops it sooner). You hear what you play once,
-as you play it; the new layer comes back on the next pass. Hold REC a second and the loop's let go. The gauge under the tape is the loop laid
+played. Hold REC while it's frozen and what you play goes onto the loop, sound on sound, under the old, each layer
+wearing from the time it goes on. You hear what you play once, as you play it; the new layer comes back on the next
+pass. A tap on REC lets it go. The gauge under the tape is the loop laid
 flat: amber where the oxide holds, dark where it has gone.
 
 | Control | What it does |
@@ -35,13 +35,15 @@ flat: amber where the oxide holds, dark where it has gone.
 | PRESET | The patch: M-FLUTE, M-STRINGS, M-CHOIR, PAD, BELL, VIBES, KALIMBA, E-PIANO, GLASS, ENSEMBLE, BREATH |
 | ALGORITHM | The tape: CASSETTE, MICROCASSETTE, VHS, REEL TO REEL |
 | PLAY | HOLD: the chord held down when you press it stays (or, with nothing held, the next chord you play: it's set the moment you lift a finger), and the keys play on over it; held BELL and VIBES settle and sing on; again: it goes |
-| REC | FREEZE. Frozen: tap to lay a layer, one pass (tap again to stop sooner); hold a second to let the loop go |
+| REC | FREEZE. Frozen: tap to let it go; hold to play onto the loop (sound on sound) |
+| ARP | The arpeggiator on, and its page; on its page, off. It plays the keys held one at a time, or HOLD's chord (the keys then play on over it) |
 | OCT- / OCT+ | The keys down or up an octave (-2 to +2) |
 | SELECT | FILTER, ten steps each way: the middle open; down a low-pass closing (to ~150 Hz), up a high-pass rising (to ~5 kHz), a little resonance. On what you play (the held chord too), before the loop records it: the moves go onto the loop with each layer, and the layers already on it keep theirs. Then the echo and the room |
 | LFO: page TAPE | AGE, WOW, FLUTTER, DRIVE (WOW and FLUTTER: the tape's own at 50) |
 | FX: page ECHO | ECHO (level), TIME (50 to 1100 ms), FEEDBACK, SPACE (the room) |
 | SEL: page LOOP | LEVEL (the loop's volume), LENGTH (2 to 12 s), BASINSKI (how fast it wears), SPEED (REV 1X .. REV 1/4, 1/4 .. 1X .. 2X, a semitone a step) |
 | ENV: page SETUP | ATTACK, RELEASE (the patch's own at 50), TAPE END (OFF or 8 S; held notes never run out), TUNE (A = 415 to 446 Hz, 432 by default) |
+| ARP: page ARP | STEPS (2 to 64 a loop LENGTH, so what it plays lines up with the loop), ORDER (UP, DOWN, UP-DOWN, RANDOM, PLAYED), RANGE (1 to 3 octaves), GATE (a blip to overlapping) |
 | GLO: page AMBIENCE | NATURE (level), TYPE (STREAM, RAIN, BIRDS, ALL), MOTOR (the vibes' motor: OFF, or 1 to 8 Hz) |
 | HOME | Shows the CPU (now / its peak); held 2 s, the tape's wear back to new |
 | SAVE | Free. Every power-on starts fresh from the defaults; only the tape's wear is remembered |
@@ -69,9 +71,9 @@ device's own readings of an earlier build.
 
 **The screen.** A cassette deck's face. The tape in use, as itself, behind the door's window: a cassette, a microcassette, a VHS tape or two open reels, turning at
 the tape's speed (the frozen loop's, while it's frozen), the patch's name on its label. The label yellows and the
-shell scuffs as the tape ages (AGE and its wear). Under it the loop laid flat; below, a VU meter (0 VU is
--12 dBFS RMS, the light on past +1), a counter of the frozen loop's passes, and three lamps: REC (a layer going on),
-LOOP (frozen) and HOLD.
+shell scuffs as the tape ages (AGE and its wear). Under it the loop laid flat; below, the level in LEDs (-40 to -7
+dBFS RMS, the peak held a moment), a tape counter (the loop's LENGTH, and frozen, its place in seconds and tenths,
+running backwards with it), and three lamps: REC (a layer going on), LOOP (frozen) and HOLD.
 
 ## Build
 

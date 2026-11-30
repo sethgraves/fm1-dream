@@ -7,9 +7,10 @@
  *   ALGORITHM   the tape: CASSETTE, MICROCASSETTE, VHS, REEL TO REEL
  *   PLAY        HOLD: the chord held down when it's pressed stays (or, nothing held, the next one played), and
  *               the keys play on over it; again: it goes
- *   REC         FREEZE: the loop holds what was just played and plays it, wearing. Frozen: a tap lays a layer,
- *               what's played going onto the loop for one pass round (REC blinking; a tap again stops it sooner);
- *               held a second, the loop's let go
+ *   REC         FREEZE: the loop holds what was just played and plays it, wearing. Frozen: held, what's played
+ *               goes onto the loop while it's held (sound on sound); a tap lets it go
+ *   ARP         the arpeggiator on, and its page (STEPS a loop, ORDER, RANGE, GATE); on its page, off. It plays
+ *               the keys held, or HOLD's chord with the keys playing on over it
  *   SELECT      FILTER: the middle open; down a low-pass closing, up a high-pass rising
  *               (on what's played, before the loop: its moves are recorded with each layer)
  *   the pages, each on its button (lit): LFO TAPE (AGE, WOW, FLUTTER, DRIVE), FX ECHO (ECHO, TIME, FEEDBACK,
@@ -29,35 +30,50 @@
 
 #define SET_MAGIC 0x54505634u            /* "TPV4": the played instrument */
 enum { K_AGE, K_WOW, K_FLUTTER, K_DRIVE, K_ECHO, K_TIME, K_FB, K_SPACE, K_LEVEL, K_LENGTH, K_DECAY, K_ATTACK,
-       K_RELEASE, K_TAPEEND, K_TUNE, K_SPEED, K_NATURE, K_NTYPE, K_MOTOR, K_FILTER, NK };
+       K_RELEASE, K_TAPEEND, K_TUNE, K_SPEED, K_NATURE, K_NTYPE, K_MOTOR, K_FILTER, K_STEPS, K_ORDER, K_RANGE,
+       K_GATE, NK };
 /* SPEED, a step a semitone: 0 backwards as played .. 24 backwards two octaves down, then 25 forwards two octaves
  * down .. 49 as played .. 61 an octave up */
 #define SPEED_1X 49
-#define NPAGES 5
+#define NPAGES 6
+#define PAGE_ARP 5
 static const int8_t PAGE_K[NPAGES][4] = {{K_AGE, K_WOW, K_FLUTTER, K_DRIVE},
                                          {K_ECHO, K_TIME, K_FB, K_SPACE},
                                          {K_LEVEL, K_LENGTH, K_DECAY, K_SPEED},
                                          {K_ATTACK, K_RELEASE, K_TAPEEND, K_TUNE},
-                                         {K_NATURE, K_NTYPE, K_MOTOR, -1}};
-static const char *const PAGE_NAME[NPAGES] = {"TAPE", "ECHO", "LOOP", "SETUP", "AMBIENCE"};
+                                         {K_NATURE, K_NTYPE, K_MOTOR, -1},
+                                         {K_STEPS, K_ORDER, K_RANGE, K_GATE}};
+static const char *const PAGE_NAME[NPAGES] = {"TAPE", "ECHO", "LOOP", "SETUP", "AMBIENCE", "ARP"};
 /* each page's button, the top row: LFO the tape's wobbles, FX the echo, SEL the loop, ENV the envelope, GLO the
  * ambience */
-static const uint8_t PAGE_BTN[NPAGES] = {B_LFO, B_FX, B_SEL, B_ENV, B_GLO};
+static const uint8_t PAGE_BTN[NPAGES] = {B_LFO, B_FX, B_SEL, B_ENV, B_GLO, B_ARP};
+/* the arpeggiator's steps a loop LENGTH; its orders */
+static const uint8_t STEPS_N[] = {2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
+static const char *const ORDER_NAME[TP_NARP] = {"UP", "DOWN", "UP-DOWN", "RANDOM", "PLAYED"};
 static const char *const NTYPE_NAME[TP_NNATURE] = {"STREAM", "RAIN", "BIRDS", "ALL"};
-static const int8_t K_DEF[NK] = {30, 50, 50, 40, 30, 40, 40, 40, 70, 8, 40, 50, 50, 0, 32, SPEED_1X, 0, TP_ALL, 60, 0};
+static const int8_t K_DEF[NK] = {30, 50, 50, 40, 30, 40, 40, 40, 70, 8, 40, 50, 50, 0, 32, SPEED_1X, 0, TP_ALL, 60, 0, 6, TP_ARP_UP, 1, 50};
 static const char *const KNOB_NAME[NK] = {"AGE", "WOW", "FLUTTER", "DRIVE", "ECHO", "TIME", "FEEDBACK", "SPACE",
                                           "LEVEL", "LENGTH", "BASINSKI", "ATTACK", "RELEASE", "TAPE END", "TUNE",
-                                          "SPEED", "NATURE", "TYPE", "MOTOR", "FILTER"};
+                                          "SPEED", "NATURE", "TYPE", "MOTOR", "FILTER", "STEPS", "ORDER",
+                                          "RANGE", "GATE"};
 /* each knob's range and step a detent: LENGTH seconds; TIME tens of ms; TAPE END off/on; TUNE A less 400 Hz */
-static int32_t k_lo(int k) { return k == K_LENGTH ? 2 : k == K_TIME ? 5 : k == K_TUNE ? 15 : k == K_FILTER ? -50 : 0; }
+static int32_t k_lo(int k)
+{
+    return k == K_LENGTH ? 2 : k == K_TIME ? 5 : k == K_TUNE ? 15 : k == K_FILTER ? -50 : k == K_RANGE ? 1 : 0;
+}
 static int32_t k_hi(int k)
 {
     return k == K_LENGTH ? 12 : k == K_TIME ? 110 : k == K_TAPEEND ? 1 : k == K_TUNE ? 46 : k == K_SPEED ? 61
-         : k == K_NTYPE ? TP_NNATURE - 1 : k == K_FILTER ? 50 : 100;
+         : k == K_NTYPE ? TP_NNATURE - 1 : k == K_FILTER ? 50 : k == K_STEPS ? (int32_t)sizeof STEPS_N - 1
+         : k == K_ORDER ? TP_NARP - 1 : k == K_RANGE ? 3 : 100;
 }
 static int32_t k_step(int k)
 {
-    return k == K_FILTER ? 5 : k == K_LENGTH || k == K_TAPEEND || k == K_TUNE || k == K_SPEED || k == K_NTYPE ? 1 : 2;
+    return k == K_FILTER ? 5
+         : k == K_LENGTH || k == K_TAPEEND || k == K_TUNE || k == K_SPEED || k == K_NTYPE || k == K_STEPS
+                 || k == K_ORDER || k == K_RANGE
+             ? 1
+             : 2;
 }
 
 /* SPEED's step as a speed: backwards negative */
@@ -139,6 +155,10 @@ static void engine_push(void)
     tp_cfg.nature_type = (uint8_t)set.k[K_NTYPE];
     tp_cfg.motor_hz = set.k[K_MOTOR] ? 1.0f + 7.0f * (float)(set.k[K_MOTOR] - 2) * (1.0f / 98.0f) : 0.0f;   /* 1 .. 8 Hz */
     tp_cfg.a4 = 400.0f + (float)set.k[K_TUNE];
+    tp_cfg.arp_steps = (float)STEPS_N[set.k[K_STEPS]];
+    tp_cfg.arp_order = (uint8_t)set.k[K_ORDER];
+    tp_cfg.arp_range = (uint8_t)set.k[K_RANGE];
+    tp_cfg.arp_gate = 0.08f + 0.97f * (float)set.k[K_GATE] * 0.01f;   /* a blip .. a little over a step */
 }
 
 void app_init(void)
@@ -175,6 +195,8 @@ static struct {
     uint8_t down[128];                   /* notes held now, by a key or MIDI */
     uint8_t sounding[128];               /* notes the engine has on (held, or kept by HOLD) */
     uint8_t latched[128];                /* HOLD's chord */
+    uint8_t live[128];                   /* notes sent to the engine to sound (not the arpeggiator's to play) */
+    uint16_t ord[128], ordc;             /* the order they were played, for the arpeggiator */
     uint8_t ndown;
     uint8_t hold;                        /* 0 off; 1 armed (the next chord played is held); 2 holding */
 } ui;
@@ -258,6 +280,21 @@ static void value_text(int k, char *t, int words)
         text_cat(t, NTYPE_NAME[set.k[k] % TP_NNATURE]);
         return;
     }
+    if (k == K_ORDER) {
+        text_cat(t, ORDER_NAME[set.k[k] % TP_NARP]);
+        return;
+    }
+    if (k == K_STEPS) {                  /* steps a loop */
+        int_text(STEPS_N[set.k[k]], t);
+        if (words)
+            text_cat(t, " STEPS");
+        return;
+    }
+    if (k == K_RANGE) {
+        int_text(set.k[k], t);
+        text_cat(t, words ? " OCTAVES" : " OCT");
+        return;
+    }
     if (k == K_MOTOR && !set.k[k]) {
         text_cat(t, "OFF");
         return;
@@ -286,6 +323,37 @@ static void value_text(int k, char *t, int words)
 /* ---------------------------------------------------------------- notes --- */
 /* HOLD: pressed with keys down, those notes stay; pressed with none, the next chord played stays (held as it is
  * played, kept when the last key lets go). Either way the keys then play on over it, as usual. HOLD again: it goes. */
+/* ARP: with HOLD's chord, the arpeggiator plays it, and the keys play on over it; without, the keys held are what
+ * it plays. */
+static int nlatched(void)
+{
+    int i, n = 0;
+    for (i = 0; i < 128; i++)
+        n += ui.latched[i];
+    return n;
+}
+
+static int arp_takes(int m) { return tp_cfg.arp && (ui.latched[m] || !nlatched()); }
+
+static void arp_pool(void)               /* the notes the arpeggiator plays, in the order played */
+{
+    int i, n = 0, hold = nlatched() > 0;
+    uint8_t got[128];
+    for (i = 0; i < 128; i++)
+        got[i] = hold ? ui.latched[i] : ui.down[i];
+    while (n < TP_ARP_MAX) {
+        int best = -1;
+        for (i = 0; i < 128; i++)
+            if (got[i] && (best < 0 || ui.ord[i] < ui.ord[best]))
+                best = i;
+        if (best < 0)
+            break;
+        got[best] = 0;
+        tp_arp_note[n++] = (uint8_t)best;
+    }
+    tp_arp_n = (uint8_t)n;
+}
+
 static void note_down(int m, int vel)
 {
     if (m < 0 || m > 127)
@@ -294,9 +362,15 @@ static void note_down(int m, int vel)
         ui.ndown++;
     ui.down[m] = 1;
     ui.sounding[m] = 1;
+    ui.ord[m] = ++ui.ordc;
     if (ui.hold == 1)
         ui.latched[m] = 1;
-    tp_note_on(m, vel, ui.latched[m]);
+    if (arp_takes(m)) {
+        arp_pool();
+    } else {
+        ui.live[m] = 1;
+        tp_note_on(m, vel, ui.latched[m]);
+    }
 }
 
 static void note_up(int m)
@@ -307,10 +381,13 @@ static void note_up(int m)
     ui.ndown--;
     if (!ui.latched[m]) {
         ui.sounding[m] = 0;
-        tp_note_off(m);
+        if (ui.live[m])
+            tp_note_off(m);
+        ui.live[m] = 0;
     }
     if (ui.hold == 1)
         ui.hold = 2;                     /* the first key up: the chord is in, and what's played now isn't */
+    arp_pool();
 }
 
 static void hold_press(void)
@@ -320,18 +397,22 @@ static void hold_press(void)
         for (i = 0; i < 128; i++) {
             if (ui.latched[i] && !ui.down[i]) {
                 ui.sounding[i] = 0;
-                tp_note_off(i);
+                if (ui.live[i])
+                    tp_note_off(i);
+                ui.live[i] = 0;
             }
             ui.latched[i] = 0;
         }
         ui.hold = 0;
+        arp_pool();
         app_say("HOLD", "OFF");
         return;
     }
     for (i = 0; i < 128; i++)
         if (ui.down[i]) {
             ui.latched[i] = 1;
-            tp_note_hold(i);
+            if (ui.live[i])
+                tp_note_hold(i);
             any = 1;
         }
     if (any) {
@@ -341,6 +422,25 @@ static void hold_press(void)
         ui.hold = 1;
         app_say("HOLD", "PLAY A CHORD");
     }
+    arp_pool();
+}
+
+static void arp_set(int on)              /* ARP on: what it'll play stops sounding as chords; off: they sound again */
+{
+    int i;
+    tp_cfg.arp = (uint8_t)on;
+    for (i = 0; i < 128; i++) {
+        int want = (ui.down[i] || ui.latched[i]) && !arp_takes(i);
+        if (ui.live[i] && !want) {
+            tp_note_off(i);
+            ui.live[i] = 0;
+        } else if (!ui.live[i] && want) {
+            tp_note_on(i, 100, ui.latched[i]);
+            ui.live[i] = 1;
+        }
+    }
+    arp_pool();
+    app_say("ARP", on ? "ON" : "OFF");
 }
 
 static void keys_and_midi(void)
@@ -409,6 +509,16 @@ static void input(void)
             continue;
         if (k == B_PLAY) {
             hold_press();
+        } else if (k == B_ARP) {         /* ARP: off, on and its page; on, elsewhere: its page; on, on its page: off */
+            if (!tp_cfg.arp) {
+                ui.page = PAGE_ARP;
+                arp_set(1);
+            } else if (ui.page != PAGE_ARP) {
+                ui.page = PAGE_ARP;
+                app_say("ARP", "");
+            } else {
+                arp_set(0);
+            }
         } else if (k == B_LFO || k == B_FX || k == B_SEL || k == B_ENV || k == B_GLO) {   /* a page */
             uint32_t p;
             for (p = 0; p < NPAGES; p++)
@@ -421,17 +531,10 @@ static void input(void)
                 engine_push();
                 tp_cfg.freeze = 1;
                 app_say("FROZEN", "");
-            } else {                         /* frozen: a layer, one pass round and it stops itself (a tap
-                                              * again stops it sooner); held a second: the loop let go */
+            } else {                         /* frozen: what's played goes onto the loop while it's held; let
+                                              * go soon and it was a tap: the loop let go */
                 ui.rec_t = now | 1u;
-                if (tp_cfg.overdub) {
-                    tp_cfg.overdub = 0;
-                    app_say("LAYER", "STOPPED");
-                } else {
-                    tp_dub_left = (float)tp_loop_len;
-                    tp_cfg.overdub = 1;
-                    app_say("LAYER", "ONE PASS");
-                }
+                tp_cfg.overdub = 1;
             }
         } else if (k == B_OCTDN || k == B_OCTUP) {
             int32_t o = clamp((int32_t)set.oct + (k == B_OCTUP ? 1 : -1), -2, 2);
@@ -456,16 +559,12 @@ static void input(void)
         }
     }
     if (ui.rec_t && !(btn & (1u << B_REC))) {
-        ui.rec_t = 0;
-    } else if (ui.rec_t && now - ui.rec_t >= 1000u) {   /* held: the loop let go */
-        ui.rec_t = 0;
         tp_cfg.overdub = 0;
-        tp_cfg.freeze = 0;
-        app_say("LOOP", "LET GO");
-    }
-    if (tp_cfg.overdub && tp_dub_left <= 0.0f) {   /* the pass is done: the layer's down */
-        tp_cfg.overdub = 0;
-        app_say("LAYER", "DOWN");
+        if (now - ui.rec_t < 400u) {         /* a tap: let the loop go */
+            tp_cfg.freeze = 0;
+            app_say("FREEZE", "OFF");
+        }
+        ui.rec_t = 0;
     }
     if (ui.home_t && !(btn & (1u << B_HOME)))
         ui.home_t = 0;
@@ -512,7 +611,8 @@ static void input(void)
             if (m >= 0 && m < 128 && ui.sounding[m])
                 lit |= 1u << i;
         }
-        plat_leds((ui.hold ? 1u << B_PLAY : 0u) | (tp_cfg.freeze && !(tp_cfg.overdub && (plat_ms() & 256u)) ? 1u << B_REC : 0u)
+        plat_leds((ui.hold ? 1u << B_PLAY : 0u) | (tp_cfg.freeze ? 1u << B_REC : 0u)
+                      | (tp_cfg.arp ? 1u << B_ARP : 0u)
                       | (1u << PAGE_BTN[ui.page]),
                   lit);
     }
@@ -741,43 +841,6 @@ static void gauge(int32_t gx, int32_t gy, int32_t gw, int32_t gh)
 }
 
 /* a VU meter: a cream face, its scale (-20 .. +3, red past 0), the needle; 0 VU is -12 dBFS (RMS) */
-static float vu_pos(float db)            /* the scale is in volts: -20 near the left, +3 at the right */
-{
-    float lo = fm_exp2f(-20.0f * 0.1660964f), hi = fm_exp2f(3.0f * 0.1660964f);
-    return (fm_exp2f(db * 0.1660964f) - lo) / (hi - lo);
-}
-
-static void vu(int32_t x, int32_t y, int32_t w, int32_t h, float rms, const char *ch)
-{
-    static const int8_t MARKS[] = {-20, -10, -7, -5, -3, -1, 0, 1, 2, 3};
-    int32_t px = x + w / 2, py = y + h + 22, r = h + 14, i;
-    float db = rms > 1e-6f ? 6.0206f * fm_log2f(rms) + 12.0f : -40.0f, p;
-    cv_rect(x, y, w, h, RGB(70, 58, 48));
-    cv_rect(x + 2, y + 2, w - 4, h - 4, RGB(234, 222, 192));
-    for (i = 0; i < (int32_t)sizeof MARKS; i++) {
-        float a = (vu_pos((float)MARKS[i]) - 0.5f) * 1.6f, sx = fm_sinf(a), cy = fm_cosf(a);
-        uint16_t c = MARKS[i] > 0 ? RGB(200, 60, 40) : RGB(60, 48, 40);
-        cv_line(px + (int32_t)(sx * (float)(r - 4)), py - (int32_t)(cy * (float)(r - 4)), px + (int32_t)(sx * (float)r),
-                py - (int32_t)(cy * (float)r), c);
-    }
-    for (p = vu_pos(0.0f); p <= 1.0f; p += 0.01f) {   /* the red arc past 0 */
-        float a = (p - 0.5f) * 1.6f;
-        cv_rect(px + (int32_t)(fm_sinf(a) * (float)(r + 1)), py - (int32_t)(fm_cosf(a) * (float)(r + 1)), 2, 2,
-                RGB(200, 60, 40));
-    }
-    cv_text(x + w / 2 - text_w(&FONT_XS, "VU") / 2, y + h - 18, &FONT_XS, "VU", RGB(90, 74, 60));
-    cv_text(x + 6, y + h - 18, &FONT_XS, ch, RGB(90, 74, 60));
-    p = vu_pos(fm_clampf(db, -22.0f, 4.0f));
-    {
-        float a = (fm_clampf(p, -0.05f, 1.05f) - 0.5f) * 1.6f;
-        int32_t ex = px + (int32_t)(fm_sinf(a) * (float)(r + 2)), ey = py - (int32_t)(fm_cosf(a) * (float)(r + 2));
-        int32_t sx = px + (int32_t)(fm_sinf(a) * (float)(r - h + 4)), sy = py - (int32_t)(fm_cosf(a) * (float)(r - h + 4));
-        cv_line(sx, sy, ex, ey, RGB(28, 22, 20));
-        cv_line(sx + 1, sy, ex + 1, ey, RGB(28, 22, 20));
-    }
-    if (db > 1.0f)                       /* the peak light */
-        disc(x + w - 9, y + 8, 3, RGB(230, 70, 40));
-}
 
 static void draw(void)
 {
@@ -806,6 +869,8 @@ static void draw(void)
             text_cat(t, n);
             text_cat(t, "  ");
         }
+        if (tp_cfg.arp)
+            text_cat(t, "ARP  ");
         if (!t[0])                       /* (the loop, the layer and HOLD are on the deck's lamps) */
             text_cat(t, TP_TYPE_NAME[set.type]);
         cv_text(232 - text_w(&FONT_XS, t), 8, &FONT_XS, t, C_GRAY);
@@ -821,25 +886,46 @@ static void draw(void)
     cv_blit(0, 26);
 
     cv_begin(240, 58, FACE);
-    {                                    /* one VU (the two sides together), the pass counter, the lamps */
-        float m = fm_sqrtf(0.5f * (tp_vu[0] * tp_vu[0] + tp_vu[1] * tp_vu[1]));
+    {                                    /* the level in LEDs, the tape counter (the loop's place, seconds), the lamps */
+        static float hold_db = -99.0f;
+        static uint32_t hold_t;
+        float m = fm_sqrtf(0.5f * (tp_vu[0] * tp_vu[0] + tp_vu[1] * tp_vu[1])),
+              db = m > 1e-6f ? 6.0206f * fm_log2f(m) : -99.0f;   /* dBFS, RMS */
         static const char *const LAMP[3] = {"REC", "LOOP", "HOLD"};
         uint16_t on[3] = {RGB(236, 64, 44), ORANGE, RGB(240, 196, 90)};
-        int lit[3];
-        uint32_t pass = tp_frozen ? tp_passes % 1000u : 0u;
-        vu(6, 3, 114, 52, m, "");
-        cv_text(130, 3, &FONT_XS, "PASS", C_GRAY);
-        for (i = 0; i < 3; i++) {        /* the counter: three wheels, white on black */
+        int lit[3], seg;
+        uint32_t ds;                     /* the counter: tenths of a second */
+        if (tp_frozen && tp_loop_len)
+            ds = (uint32_t)((float)tp_loop_pos * 10.0f * (float)TP_LOOP_DIV / (float)TP_SR);
+        else
+            ds = (uint32_t)(tp_cfg.length * 10.0f + 0.5f);
+        if (db >= hold_db || now - hold_t > 1200u) {   /* the peak LED, held a moment */
+            hold_db = db;
+            hold_t = now;
+        }
+        /* 16 LEDs, -40 to -7 dBFS RMS (about -3 dBFS peaks): green, amber from -16, red from -10 */
+        cv_rect(6, 6, 116, 30, RGB(16, 13, 12));
+        for (seg = 0; seg < 16; seg++) {
+            float at = -40.0f + 2.2f * (float)seg;
+            int peak = hold_db >= at && hold_db < at + 2.2f;
+            uint16_t c = at >= -10.0f ? RGB(236, 64, 44) : at >= -16.0f ? RGB(240, 176, 60) : RGB(120, 200, 90);
+            uint16_t off = at >= -10.0f ? RGB(60, 24, 20) : at >= -16.0f ? RGB(60, 46, 22) : RGB(30, 52, 28);
+            cv_rect(10 + seg * 7, 11, 5, 20, db >= at || peak ? c : off);
+        }
+        cv_text(8, 41, &FONT_XS, "LEVEL", C_GRAY);
+        cv_text(130, 3, &FONT_XS, tp_frozen ? "LOOP" : "LENGTH", C_GRAY);
+        for (i = 0; i < 3; i++) {        /* the counter: three wheels, white on black, seconds and tenths */
             char d[2];
-            uint32_t q = i == 0 ? pass / 100u : i == 1 ? (pass / 10u) % 10u : pass % 10u;
+            uint32_t q = i == 0 ? (ds / 100u) % 10u : i == 1 ? (ds / 10u) % 10u : ds % 10u;
             int32_t cx = 170 + i * 20;
             d[0] = (char)('0' + q);
             d[1] = 0;
-            cv_rect(cx, 2, 18, 24, RGB(12, 10, 9));
-            cv_rect(cx, 13, 18, 1, RGB(34, 30, 28));
-            cv_text(cx + 9 - text_w(&FONT_B, d) / 2, 6, &FONT_B, d, INK);
+            cv_rect(cx, 2, 18, 24, i == 2 ? RGB(232, 224, 206) : RGB(12, 10, 9));
+            cv_rect(cx, 13, 18, 1, i == 2 ? RGB(200, 190, 170) : RGB(34, 30, 28));
+            cv_text(cx + 9 - text_w(&FONT_B, d) / 2, 6, &FONT_B, d, i == 2 ? RGB(20, 16, 14) : INK);
         }
-        lit[0] = tp_cfg.overdub && (now & 256u);
+        cv_rect(188, 21, 2, 2, INK);      /* the point: seconds . tenths */
+        lit[0] = tp_cfg.overdub;
         lit[1] = tp_frozen;
         lit[2] = ui.hold != 0;
         for (i = 0; i < 3; i++) {
@@ -930,6 +1016,10 @@ int app_expect(const char *what, int *got)
         *got = set.k[K_FILTER];
     else if (!strcmp(what, "speed_pct"))   /* the loop's speed now, %, backwards negative */
         *got = (int)(tp_loop_speed * 100.0f + (tp_loop_speed < 0.0f ? -0.5f : 0.5f));
+    else if (!strcmp(what, "arp"))
+        *got = tp_cfg.arp;
+    else if (!strcmp(what, "arp_n"))
+        *got = tp_arp_n;
     else if (!strcmp(what, "overdub"))
         *got = tp_cfg.overdub;
     else if (!strcmp(what, "speed_k"))

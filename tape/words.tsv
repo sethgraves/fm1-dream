@@ -72,3 +72,13 @@ LP	low pass
 HP	high pass
 STOPPED	stopped
 DOWN	down
+ARP	arp
+STEPS	steps
+ORDER	order
+RANGE	range
+GATE	gate
+UP-DOWN	up down
+RANDOM	random
+PLAYED	played
+OCTAVES	octaves
+UP	up

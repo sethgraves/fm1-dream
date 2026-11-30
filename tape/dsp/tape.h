@@ -53,6 +53,11 @@ typedef struct {
     float nature;                      /* 0..1: the nature's level (it plays by itself, through the room and tape) */
     uint8_t nature_type;               /* TP_STREAM .. TP_ALL */
     float motor_hz;                    /* the vibraphone's motor: 0 off */
+    uint8_t arp;                       /* the arpeggiator on: it plays tp_arp_note[] one at a time */
+    uint8_t arp_order;                 /* TP_ARP_UP .. TP_ARP_PLAYED */
+    uint8_t arp_range;                 /* octaves, 1..3 */
+    float arp_steps;                   /* steps a loop LENGTH (so what it plays lines up with the loop) */
+    float arp_gate;                    /* each note's length, of a step (past 1: overlapping) */
 } tp_cfg_t;
 enum { TP_STREAM, TP_RAIN, TP_BIRDS, TP_ALL, TP_NNATURE };
 
@@ -78,7 +83,9 @@ void tp_all_off(void);
 float tp_loop_max(void);               /* seconds: the whole loop */
 extern uint8_t tp_damage[TP_NCELL];    /* each cell's damage, 0..255: it only grows, while frozen */
 extern volatile uint32_t tp_loop_pos;  /* the head, bytes */
-extern volatile float tp_dub_left;       /* overdubbing: the loop still to go round (set it to tp_loop_len to start a pass) */
+enum { TP_ARP_UP, TP_ARP_DOWN, TP_ARP_UPDOWN, TP_ARP_RANDOM, TP_ARP_PLAYED, TP_NARP };
+#define TP_ARP_MAX 16
+extern volatile uint8_t tp_arp_note[TP_ARP_MAX], tp_arp_n;   /* the arpeggiator's notes, in the order played */
 extern volatile uint32_t tp_loop_len;  /* the loop in use, bytes */
 extern volatile uint32_t tp_passes;    /* times round since FREEZE */
 extern volatile uint8_t tp_frozen;     /* the render's FREEZE */
